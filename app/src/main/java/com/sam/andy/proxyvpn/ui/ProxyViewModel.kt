@@ -38,6 +38,7 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
         val isProfileEditorVisible: Boolean = false,
         val editingProfile: ProxyProfile? = null,
         val draftConnectivityResult: ConnectivityCheckResult = ConnectivityCheckResult.Idle,
+        val isSettingsVisible: Boolean = false,
         val isAppFilterVisible: Boolean = false,
         val pendingDeleteProfile: ProxyProfile? = null,
     )
@@ -64,6 +65,7 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
             isProfileEditorVisible = local.isProfileEditorVisible,
             editingProfile = local.editingProfile,
             draftConnectivityResult = local.draftConnectivityResult,
+            isSettingsVisible = local.isSettingsVisible,
             isAppFilterVisible = local.isAppFilterVisible,
             pendingDeleteProfile = local.pendingDeleteProfile,
         )
@@ -101,6 +103,8 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
             }
             ProxyEvent.ConfirmDeleteProfile -> confirmDeleteProfile()
 
+            ProxyEvent.OpenSettings -> localState.update { it.copy(isSettingsVisible = true) }
+            ProxyEvent.DismissSettings -> localState.update { it.copy(isSettingsVisible = false) }
             is ProxyEvent.ChangeEngineMode -> setEngineMode(event.mode)
 
             ProxyEvent.OpenAppFilter -> openAppFilter()
@@ -207,7 +211,7 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun openAppFilter() {
-        localState.update { it.copy(isAppFilterVisible = true) }
+        localState.update { it.copy(isSettingsVisible = false, isAppFilterVisible = true) }
         loadInstalledAppsIfNeeded()
     }
 

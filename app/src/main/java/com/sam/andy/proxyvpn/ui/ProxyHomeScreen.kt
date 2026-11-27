@@ -8,13 +8,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -33,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -41,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,8 +109,14 @@ fun ProxyHomeScreen(
                 actions = {
                     TopBarStatusPill(
                         state = uiState.vpnStatus.state,
-                        modifier = Modifier.padding(end = 16.dp),
+                        modifier = Modifier.padding(end = 4.dp),
                     )
+                    IconButton(onClick = { onEvent(ProxyEvent.OpenSettings) }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_settings),
+                            contentDescription = "转发与分流设置",
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -144,15 +152,6 @@ fun ProxyHomeScreen(
                 ConnectionHeroCard(
                     vpnStatus = uiState.vpnStatus,
                     selectedProfile = uiState.config.selectedProfile,
-                    appFilter = uiState.config.appFilter,
-                    onEvent = onEvent,
-                )
-            }
-
-            item(key = "controls") {
-                EngineAndFilterCard(
-                    engineMode = uiState.config.engineMode,
-                    isTunBackendAvailable = uiState.isTunBackendAvailable,
                     appFilter = uiState.config.appFilter,
                     onEvent = onEvent,
                 )
@@ -211,6 +210,15 @@ fun ProxyHomeScreen(
         ProfileEditorSheet(
             editingProfile = uiState.editingProfile,
             testResult = uiState.draftConnectivityResult,
+            onEvent = onEvent,
+        )
+    }
+
+    if (uiState.isSettingsVisible) {
+        ProxySettingsSheet(
+            engineMode = uiState.config.engineMode,
+            isTunBackendAvailable = uiState.isTunBackendAvailable,
+            appFilter = uiState.config.appFilter,
             onEvent = onEvent,
         )
     }
@@ -648,30 +656,49 @@ private fun HeroPowerButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun EngineAndFilterCard(
+private fun ProxySettingsSheet(
     engineMode: ProxyEngineMode,
     isTunBackendAvailable: Boolean,
     appFilter: AppFilterConfig,
     onEvent: (ProxyEvent) -> Unit,
 ) {
-    OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = { onEvent(ProxyEvent.DismissSettings) },
+        sheetState = sheetState,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 20.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "高级设置",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                TextButton(onClick = { onEvent(ProxyEvent.DismissSettings) }) {
+                    Text("完成")
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     text = "转发引擎模式",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
-                @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -710,11 +737,11 @@ private fun EngineAndFilterCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Surface(
-                        modifier = Modifier.size(36.dp),
+                        modifier = Modifier.size(40.dp),
                         shape = RoundedCornerShape(10.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
@@ -742,19 +769,19 @@ private fun EngineAndFilterCard(
                 }
 
                 TextButton(onClick = { onEvent(ProxyEvent.OpenAppFilter) }) {
-                    Text("设置")
+                    Text("配置")
                 }
             }
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Text(
                     text = "提示：可在系统下拉控制中心添加「抓包代理」快捷磁贴，无需打开 App 一键开关。",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
