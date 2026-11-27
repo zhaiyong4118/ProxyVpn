@@ -45,7 +45,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,29 +78,14 @@ import com.sam.andy.proxyvpn.ui.theme.StatusWarningDark
 import com.sam.andy.proxyvpn.ui.theme.StatusWarningLight
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.time.Duration.Companion.seconds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProxyHomeScreen(
     uiState: ProxyUiState,
-    onToggleVpn: () -> Unit,
-    onSelectProfile: (String) -> Unit,
-    onSaveProfile: (ProxyProfile) -> Unit,
-    onDeleteProfile: (String) -> Unit,
-    onTestProfile: (ProxyProfile) -> Unit,
-    onTestDraftEndpoint: suspend (host: String, port: Int, protocol: ProxyProtocol) -> ConnectivityCheckResult,
-    onEngineModeChange: (ProxyEngineMode) -> Unit,
-    onLoadInstalledApps: () -> Unit,
-    onAppFilterModeChange: (AppFilterMode) -> Unit,
-    onToggleAppPackage: (String) -> Unit,
-    onClearAppSelection: () -> Unit,
-    onAppFilterClosed: () -> Unit,
+    onEvent: (ProxyEvent) -> Unit,
 ) {
-    var showProfileEditor by remember { mutableStateOf(false) }
-    var editingProfile by remember { mutableStateOf<ProxyProfile?>(null) }
-    var showAppFilterSheet by remember { mutableStateOf(false) }
-    var pendingDeleteProfile by remember { mutableStateOf<ProxyProfile?>(null) }
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -126,10 +110,7 @@ fun ProxyHomeScreen(
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
-                onClick = {
-                    editingProfile = null
-                    showProfileEditor = true
-                },
+                onClick = { onEvent(ProxyEvent.OpenAddProfileEditor) },
                 icon = {
                     Icon(
                         painter = painterResource(R.drawable.ic_add),
@@ -157,7 +138,7 @@ fun ProxyHomeScreen(
                     vpnStatus = uiState.vpnStatus,
                     selectedProfile = uiState.config.selectedProfile,
                     appFilter = uiState.config.appFilter,
-                    onToggleVpn = onToggleVpn,
+                    onEvent = onEvent,
                 )
             }
 
@@ -166,8 +147,7 @@ fun ProxyHomeScreen(
                     engineMode = uiState.config.engineMode,
                     isTunBackendAvailable = uiState.isTunBackendAvailable,
                     appFilter = uiState.config.appFilter,
-                    onEngineModeChange = onEngineModeChange,
-                    onOpenAppFilter = { showAppFilterSheet = true },
+                    onEvent = onEvent,
                 )
             }
 
@@ -186,7 +166,7 @@ fun ProxyHomeScreen(
                     )
                     val selected = uiState.config.selectedProfile
                     if (selected != null) {
-                        TextButton(onClick = { onTestProfile(selected) }) {
+                        TextButton(onClick = { onEvent(ProxyEvent.TestProfileConnectivity(selected)) }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_speed),
                                 contentDescription = null,
@@ -201,12 +181,7 @@ fun ProxyHomeScreen(
 
             if (uiState.config.profiles.isEmpty()) {
                 item(key = "empty") {
-                    EmptyProfilesCard(
-                        onAddClick = {
-                            editingProfile = null
-                            showProfileEditor = true
-                        },
-                    )
+                    EmptyProfilesCard(onEvent = onEvent)
                 }
             } else {
                 items(uiState.config.profiles, key = { it.id }) { profile ->
@@ -218,64 +193,42 @@ fun ProxyHomeScreen(
                         isSelected = isSelected,
                         isRunning = isRunning,
                         checkResult = uiState.connectivityResults[profile.id] ?: ConnectivityCheckResult.Idle,
-                        onSelect = { onSelectProfile(profile.id) },
-                        onTest = { onTestProfile(profile) },
-                        onEdit = {
-                            editingProfile = profile
-                            showProfileEditor = true
-                        },
-                        onDelete = { pendingDeleteProfile = profile },
+                        onEvent = onEvent,
                     )
                 }
             }
         }
     }
 
-    if (showProfileEditor) {
+    if (uiState.isProfileEditorVisible) {
         ProfileEditorSheet(
-            editingProfile = editingProfile,
-            onDismiss = { showProfileEditor = false },
-            onSave = { saved ->
-                onSaveProfile(saved)
-                showProfileEditor = false
-            },
-            onTestEndpoint = onTestDraftEndpoint,
+            editingProfile = uiState.editingProfile,
+            testResult = uiState.draftConnectivityResult,
+            onEvent = onEvent,
         )
     }
 
-    if (showAppFilterSheet) {
+    if (uiState.isAppFilterVisible) {
         AppFilterSheet(
             appFilter = uiState.config.appFilter,
             installedApps = uiState.installedApps,
             isLoadingApps = uiState.isLoadingApps,
-            onLoadApps = onLoadInstalledApps,
-            onModeChange = onAppFilterModeChange,
-            onTogglePackage = onToggleAppPackage,
-            onClearSelection = onClearAppSelection,
-            onDismiss = {
-                showAppFilterSheet = false
-                onAppFilterClosed()
-            },
+            onEvent = onEvent,
         )
     }
 
-    pendingDeleteProfile?.let { target ->
+    uiState.pendingDeleteProfile?.let { target ->
         AlertDialog(
-            onDismissRequest = { pendingDeleteProfile = null },
+            onDismissRequest = { onEvent(ProxyEvent.DismissDeleteDialog) },
             title = { Text("删除配置") },
             text = { Text("确定删除「${target.name}」(${target.endpoint}) 吗？") },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDeleteProfile(target.id)
-                        pendingDeleteProfile = null
-                    },
-                ) {
+                TextButton(onClick = { onEvent(ProxyEvent.ConfirmDeleteProfile) }) {
                     Text("删除", color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDeleteProfile = null }) {
+                TextButton(onClick = { onEvent(ProxyEvent.DismissDeleteDialog) }) {
                     Text("取消")
                 }
             },
@@ -288,7 +241,7 @@ private fun ConnectionHeroCard(
     vpnStatus: VpnRuntimeStatus,
     selectedProfile: ProxyProfile?,
     appFilter: AppFilterConfig,
-    onToggleVpn: () -> Unit,
+    onEvent: (ProxyEvent) -> Unit,
 ) {
     val isDark = isSystemInDarkTheme()
     val connectedColor = if (isDark) StatusConnectedDark else StatusConnectedLight
@@ -319,7 +272,7 @@ private fun ConnectionHeroCard(
         if (vpnStatus.state == VpnConnectionState.CONNECTED && startMs != null) {
             while (true) {
                 elapsedSeconds = ((System.currentTimeMillis() - startMs) / 1000L).coerceAtLeast(0L)
-                delay(1_000L)
+                delay(1.seconds)
             }
         } else {
             elapsedSeconds = 0L
@@ -398,7 +351,7 @@ private fun ConnectionHeroCard(
                     modifier = Modifier
                         .size(68.dp)
                         .clip(CircleShape)
-                        .clickable(enabled = buttonEnabled, onClick = onToggleVpn),
+                        .clickable(enabled = buttonEnabled) { onEvent(ProxyEvent.ToggleVpn) },
                     shape = CircleShape,
                     color = if (buttonEnabled) accentColor else MaterialTheme.colorScheme.surfaceVariant,
                     shadowElevation = if (buttonEnabled) 4.dp else 0.dp,
@@ -454,8 +407,7 @@ private fun EngineAndFilterCard(
     engineMode: ProxyEngineMode,
     isTunBackendAvailable: Boolean,
     appFilter: AppFilterConfig,
-    onEngineModeChange: (ProxyEngineMode) -> Unit,
-    onOpenAppFilter: () -> Unit,
+    onEvent: (ProxyEvent) -> Unit,
 ) {
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -487,7 +439,7 @@ private fun EngineAndFilterCard(
                         }
                         FilterChip(
                             selected = engineMode == mode,
-                            onClick = { onEngineModeChange(mode) },
+                            onClick = { onEvent(ProxyEvent.ChangeEngineMode(mode)) },
                             label = { Text("${mode.displayName}$suffix") },
                         )
                     }
@@ -505,7 +457,7 @@ private fun EngineAndFilterCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClick = onOpenAppFilter)
+                    .clickable { onEvent(ProxyEvent.OpenAppFilter) }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -543,7 +495,7 @@ private fun EngineAndFilterCard(
                     }
                 }
 
-                TextButton(onClick = onOpenAppFilter) {
+                TextButton(onClick = { onEvent(ProxyEvent.OpenAppFilter) }) {
                     Text("设置")
                 }
             }
@@ -570,10 +522,7 @@ private fun ProfileCard(
     isSelected: Boolean,
     isRunning: Boolean,
     checkResult: ConnectivityCheckResult,
-    onSelect: () -> Unit,
-    onTest: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
+    onEvent: (ProxyEvent) -> Unit,
 ) {
     val isDark = isSystemInDarkTheme()
     val connectedColor = if (isDark) StatusConnectedDark else StatusConnectedLight
@@ -584,7 +533,7 @@ private fun ProfileCard(
     }
 
     OutlinedCard(
-        onClick = onSelect,
+        onClick = { onEvent(ProxyEvent.SelectProfile(profile.id)) },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         border = border,
@@ -608,7 +557,7 @@ private fun ProfileCard(
             ) {
                 RadioButton(
                     selected = isSelected,
-                    onClick = onSelect,
+                    onClick = { onEvent(ProxyEvent.SelectProfile(profile.id)) },
                 )
 
                 Column(
@@ -668,7 +617,7 @@ private fun ProfileCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(
-                    onClick = onTest,
+                    onClick = { onEvent(ProxyEvent.TestProfileConnectivity(profile)) },
                     enabled = checkResult != ConnectivityCheckResult.Checking,
                 ) {
                     Icon(
@@ -680,7 +629,7 @@ private fun ProfileCard(
                     Text("测速")
                 }
 
-                IconButton(onClick = onEdit) {
+                IconButton(onClick = { onEvent(ProxyEvent.OpenEditProfileEditor(profile)) }) {
                     Icon(
                         painter = painterResource(R.drawable.ic_edit),
                         contentDescription = "编辑 ${profile.name}",
@@ -688,7 +637,7 @@ private fun ProfileCard(
                     )
                 }
 
-                IconButton(onClick = onDelete) {
+                IconButton(onClick = { onEvent(ProxyEvent.RequestDeleteProfile(profile)) }) {
                     Icon(
                         painter = painterResource(R.drawable.ic_delete),
                         contentDescription = "删除 ${profile.name}",
@@ -702,7 +651,7 @@ private fun ProfileCard(
 }
 
 @Composable
-private fun EmptyProfilesCard(onAddClick: () -> Unit) {
+private fun EmptyProfilesCard(onEvent: (ProxyEvent) -> Unit) {
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -724,7 +673,7 @@ private fun EmptyProfilesCard(onAddClick: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = onAddClick) {
+            TextButton(onClick = { onEvent(ProxyEvent.OpenAddProfileEditor) }) {
                 Text("立即新增")
             }
         }
@@ -827,18 +776,7 @@ private fun ProxyHomeScreenPreview() {
                     "1" to ConnectivityCheckResult.Reachable(9, "TCP 可达"),
                 ),
             ),
-            onToggleVpn = {},
-            onSelectProfile = {},
-            onSaveProfile = {},
-            onDeleteProfile = {},
-            onTestProfile = {},
-            onTestDraftEndpoint = { _, _, _ -> ConnectivityCheckResult.Idle },
-            onEngineModeChange = {},
-            onLoadInstalledApps = {},
-            onAppFilterModeChange = {},
-            onToggleAppPackage = {},
-            onClearAppSelection = {},
-            onAppFilterClosed = {},
+            onEvent = {},
         )
     }
 }

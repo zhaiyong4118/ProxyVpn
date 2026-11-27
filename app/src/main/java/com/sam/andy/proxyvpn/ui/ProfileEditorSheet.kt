@@ -33,7 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,7 +49,6 @@ import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerDark
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerLight
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedDark
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedLight
-import kotlinx.coroutines.launch
 
 private data class QuickToolPreset(
     val label: String,
@@ -70,12 +68,10 @@ private val QUICK_PRESETS = listOf(
 @Composable
 fun ProfileEditorSheet(
     editingProfile: ProxyProfile?,
-    onDismiss: () -> Unit,
-    onSave: (ProxyProfile) -> Unit,
-    onTestEndpoint: suspend (host: String, port: Int, protocol: ProxyProtocol) -> ConnectivityCheckResult,
+    testResult: ConnectivityCheckResult,
+    onEvent: (ProxyEvent) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val coroutineScope = rememberCoroutineScope()
 
     var name by remember(editingProfile) { mutableStateOf(editingProfile?.name.orEmpty()) }
     var host by remember(editingProfile) { mutableStateOf(editingProfile?.host.orEmpty()) }
@@ -93,7 +89,6 @@ fun ProfileEditorSheet(
     var note by remember(editingProfile) { mutableStateOf(editingProfile?.note.orEmpty()) }
     var hostError by remember { mutableStateOf<String?>(null) }
     var portError by remember { mutableStateOf<String?>(null) }
-    var testResult by remember { mutableStateOf<ConnectivityCheckResult>(ConnectivityCheckResult.Idle) }
 
     fun validate(): Pair<String, Int>? {
         val trimmedHost = host.trim()
@@ -108,7 +103,7 @@ fun ProfileEditorSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onEvent(ProxyEvent.DismissProfileEditor) },
         sheetState = sheetState,
     ) {
         Column(
@@ -148,7 +143,7 @@ fun ProfileEditorSheet(
                                     name = preset.defaultName
                                 }
                                 portError = null
-                                testResult = ConnectivityCheckResult.Idle
+                                onEvent(ProxyEvent.ResetDraftTestResult)
                             },
                             label = { Text(preset.label) },
                         )
@@ -166,7 +161,7 @@ fun ProfileEditorSheet(
                         selected = protocol == item,
                         onClick = {
                             protocol = item
-                            testResult = ConnectivityCheckResult.Idle
+                            onEvent(ProxyEvent.ResetDraftTestResult)
                         },
                         label = { Text(item.displayName) },
                     )
@@ -191,7 +186,7 @@ fun ProfileEditorSheet(
                     onValueChange = {
                         host = it
                         hostError = null
-                        testResult = ConnectivityCheckResult.Idle
+                        onEvent(ProxyEvent.ResetDraftTestResult)
                     },
                     modifier = Modifier.weight(1.7f),
                     label = { Text("代理 IP / 域名") },
@@ -207,7 +202,7 @@ fun ProfileEditorSheet(
                     onValueChange = { input ->
                         portText = input.filter { it.isDigit() }.take(5)
                         portError = null
-                        testResult = ConnectivityCheckResult.Idle
+                        onEvent(ProxyEvent.ResetDraftTestResult)
                     },
                     modifier = Modifier.weight(1f),
                     label = { Text("端口") },
@@ -253,10 +248,7 @@ fun ProfileEditorSheet(
                 OutlinedButton(
                     onClick = {
                         val valid = validate() ?: return@OutlinedButton
-                        testResult = ConnectivityCheckResult.Checking
-                        coroutineScope.launch {
-                            testResult = onTestEndpoint(valid.first, valid.second, protocol)
-                        }
+                        onEvent(ProxyEvent.TestDraftEndpoint(valid.first, valid.second, protocol))
                     },
                     modifier = Modifier.weight(1f),
                     enabled = testResult != ConnectivityCheckResult.Checking,
@@ -304,7 +296,7 @@ fun ProfileEditorSheet(
                                 note = note.trim(),
                             )
                         }
-                        onSave(profile)
+                        onEvent(ProxyEvent.SaveProfile(profile))
                     },
                     modifier = Modifier.weight(1f),
                 ) {

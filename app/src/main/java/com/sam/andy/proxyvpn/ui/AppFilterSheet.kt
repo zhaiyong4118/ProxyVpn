@@ -35,7 +35,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -52,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import com.sam.andy.proxyvpn.R
 import com.sam.andy.proxyvpn.model.AppFilterConfig
 import com.sam.andy.proxyvpn.model.AppFilterMode
@@ -65,19 +65,11 @@ fun AppFilterSheet(
     appFilter: AppFilterConfig,
     installedApps: List<InstalledAppInfo>,
     isLoadingApps: Boolean,
-    onLoadApps: () -> Unit,
-    onModeChange: (AppFilterMode) -> Unit,
-    onTogglePackage: (String) -> Unit,
-    onClearSelection: () -> Unit,
-    onDismiss: () -> Unit,
+    onEvent: (ProxyEvent) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var searchQuery by remember { mutableStateOf("") }
     var showSystemApps by remember { mutableStateOf(false) }
-
-    LaunchedEffect(Unit) {
-        onLoadApps()
-    }
 
     val filteredApps = remember(installedApps, searchQuery, showSystemApps, appFilter.selectedPackages) {
         val query = searchQuery.trim().lowercase()
@@ -98,7 +90,7 @@ fun AppFilterSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onEvent(ProxyEvent.DismissAppFilter) },
         sheetState = sheetState,
     ) {
         Column(
@@ -119,7 +111,7 @@ fun AppFilterSheet(
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
-                TextButton(onClick = onDismiss) {
+                TextButton(onClick = { onEvent(ProxyEvent.DismissAppFilter) }) {
                     Text("完成")
                 }
             }
@@ -131,7 +123,7 @@ fun AppFilterSheet(
                 AppFilterMode.entries.forEach { mode ->
                     FilterChip(
                         selected = appFilter.mode == mode,
-                        onClick = { onModeChange(mode) },
+                        onClick = { onEvent(ProxyEvent.ChangeAppFilterMode(mode)) },
                         label = { Text(mode.displayName) },
                     )
                 }
@@ -206,7 +198,7 @@ fun AppFilterSheet(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         if (appFilter.selectedPackages.isNotEmpty()) {
-                            TextButton(onClick = onClearSelection) {
+                            TextButton(onClick = { onEvent(ProxyEvent.ClearSelectedAppPackages) }) {
                                 Text("清空")
                             }
                         }
@@ -248,7 +240,7 @@ fun AppFilterSheet(
                             AppFilterRow(
                                 app = app,
                                 checked = checked,
-                                onToggle = { onTogglePackage(app.packageName) },
+                                onToggle = { onEvent(ProxyEvent.ToggleAppPackage(app.packageName)) },
                             )
                         }
                     }
@@ -337,7 +329,7 @@ private fun Drawable.toSizedBitmap(sizePx: Int): Bitmap {
     if (this is BitmapDrawable && bitmap != null && bitmap.width <= sizePx && bitmap.height <= sizePx) {
         return bitmap
     }
-    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val bmp = createBitmap(sizePx, sizePx)
     val canvas = Canvas(bmp)
     setBounds(0, 0, canvas.width, canvas.height)
     draw(canvas)

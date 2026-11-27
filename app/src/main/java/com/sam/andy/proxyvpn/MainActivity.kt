@@ -14,9 +14,15 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.sam.andy.proxyvpn.ui.ProxyEffect
+import com.sam.andy.proxyvpn.ui.ProxyEvent
 import com.sam.andy.proxyvpn.ui.ProxyHomeScreen
 import com.sam.andy.proxyvpn.ui.ProxyViewModel
 import com.sam.andy.proxyvpn.ui.theme.ProxyVpnTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -26,7 +32,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == RESULT_OK) {
-            viewModel.startVpnNow()
+            viewModel.onEvent(ProxyEvent.VpnConsentGranted)
         }
     }
 
@@ -40,24 +46,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         requestNotificationPermissionIfNeeded()
+        observeEffects()
 
         setContent {
             ProxyVpnTheme {
                 val uiState by viewModel.uiState.collectAsState()
                 ProxyHomeScreen(
                     uiState = uiState,
-                    onToggleVpn = ::handleToggleVpn,
-                    onSelectProfile = viewModel::selectProfile,
-                    onSaveProfile = viewModel::saveProfile,
-                    onDeleteProfile = viewModel::deleteProfile,
-                    onTestProfile = viewModel::checkProfileConnectivity,
-                    onTestDraftEndpoint = viewModel::testDraftEndpoint,
-                    onEngineModeChange = viewModel::setEngineMode,
-                    onLoadInstalledApps = viewModel::loadInstalledAppsIfNeeded,
-                    onAppFilterModeChange = viewModel::setAppFilterMode,
-                    onToggleAppPackage = viewModel::toggleAppPackage,
-                    onClearAppSelection = viewModel::clearSelectedAppPackages,
-                    onAppFilterClosed = viewModel::reapplyActiveVpnIfRunning,
+                    onEvent = viewModel::onEvent,
                 )
             }
         }
@@ -71,20 +67,22 @@ class MainActivity : ComponentActivity() {
         handleAutoConnectIntent(intent)
     }
 
-    private fun handleAutoConnectIntent(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_AUTO_CONNECT, false) == true) {
-            intent.removeExtra(EXTRA_AUTO_CONNECT)
-            if (!viewModel.uiState.value.vpnStatus.isActive) {
-                requestVpnStartWithConsent()
+    private fun observeEffects() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.effects.collect { effect ->
+                    when (effect) {
+                        ProxyEffect.RequestVpnConsent -> requestVpnStartWithConsent()
+                    }
+                }
             }
         }
     }
 
-    private fun handleToggleVpn() {
-        if (viewModel.uiState.value.vpnStatus.isActive) {
-            viewModel.stopVpnNow()
-        } else {
-            requestVpnStartWithConsent()
+    private fun handleAutoConnectIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_AUTO_CONNECT, false) == true) {
+            intent.removeExtra(EXTRA_AUTO_CONNECT)
+            viewModel.onEvent(ProxyEvent.AutoConnectFromTile)
         }
     }
 
@@ -93,7 +91,7 @@ class MainActivity : ComponentActivity() {
         if (prepareIntent != null) {
             vpnConsentLauncher.launch(prepareIntent)
         } else {
-            viewModel.startVpnNow()
+            viewModel.onEvent(ProxyEvent.VpnConsentGranted)
         }
     }
 

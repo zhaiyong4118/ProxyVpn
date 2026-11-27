@@ -8,55 +8,64 @@ import com.sam.andy.proxyvpn.data.ProxyConfigRepository
 import com.sam.andy.proxyvpn.model.AppFilterMode
 import com.sam.andy.proxyvpn.model.ConnectivityCheckResult
 import com.sam.andy.proxyvpn.model.InstalledAppInfo
-import com.sam.andy.proxyvpn.model.ProxyConfigState
 import com.sam.andy.proxyvpn.model.ProxyEngineMode
 import com.sam.andy.proxyvpn.model.ProxyProfile
 import com.sam.andy.proxyvpn.model.ProxyProtocol
-import com.sam.andy.proxyvpn.model.VpnRuntimeStatus
 import com.sam.andy.proxyvpn.vpn.ProxyConnectivityChecker
 import com.sam.andy.proxyvpn.vpn.ProxyVpnService
 import com.sam.andy.proxyvpn.vpn.TunForwardEngine
 import com.sam.andy.proxyvpn.vpn.VpnStateHolder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-data class ProxyUiState(
-    val config: ProxyConfigState = ProxyConfigState(),
-    val vpnStatus: VpnRuntimeStatus = VpnRuntimeStatus(),
-    val connectivityResults: Map<String, ConnectivityCheckResult> = emptyMap(),
-    val installedApps: List<InstalledAppInfo> = emptyList(),
-    val isLoadingApps: Boolean = false,
-    val isTunBackendAvailable: Boolean = TunForwardEngine.isBackendAvailable,
-)
-
 class ProxyViewModel(application: Application) : AndroidViewModel(application) {
 
+    private data class LocalUiState(
+        val connectivityResults: Map<String, ConnectivityCheckResult> = emptyMap(),
+        val installedApps: List<InstalledAppInfo> = emptyList(),
+        val isLoadingApps: Boolean = false,
+        val isProfileEditorVisible: Boolean = false,
+        val editingProfile: ProxyProfile? = null,
+        val draftConnectivityResult: ConnectivityCheckResult = ConnectivityCheckResult.Idle,
+        val isAppFilterVisible: Boolean = false,
+        val pendingDeleteProfile: ProxyProfile? = null,
+    )
+
     private val repository = ProxyConfigRepository.getInstance(application)
-    private val connectivityResults = MutableStateFlow<Map<String, ConnectivityCheckResult>>(emptyMap())
-    private val installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
-    private val isLoadingApps = MutableStateFlow(false)
+    private val localState = MutableStateFlow(LocalUiState())
+    private val _effects = Channel<ProxyEffect>(Channel.BUFFERED)
+    private var draftTestJob: Job? = null
+
+    val effects: Flow<ProxyEffect> = _effects.receiveAsFlow()
 
     val uiState: StateFlow<ProxyUiState> = combine(
         repository.state,
         VpnStateHolder.status,
-        connectivityResults,
-        installedApps,
-        isLoadingApps,
-    ) { config, status, checks, apps, loading ->
+        localState,
+    ) { config, status, local ->
         ProxyUiState(
             config = config,
             vpnStatus = status,
-            connectivityResults = checks,
-            installedApps = apps,
-            isLoadingApps = loading,
+            connectivityResults = local.connectivityResults,
+            installedApps = local.installedApps,
+            isLoadingApps = local.isLoadingApps,
             isTunBackendAvailable = TunForwardEngine.isBackendAvailable,
+            isProfileEditorVisible = local.isProfileEditorVisible,
+            editingProfile = local.editingProfile,
+            draftConnectivityResult = local.draftConnectivityResult,
+            isAppFilterVisible = local.isAppFilterVisible,
+            pendingDeleteProfile = local.pendingDeleteProfile,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -68,7 +77,60 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
         ),
     )
 
-    fun selectProfile(profileId: String) {
+    fun onEvent(event: ProxyEvent) {
+        when (event) {
+            ProxyEvent.ToggleVpn -> handleToggleVpn()
+            ProxyEvent.AutoConnectFromTile -> handleAutoConnectFromTile()
+            ProxyEvent.VpnConsentGranted -> startVpnNow()
+
+            is ProxyEvent.SelectProfile -> selectProfile(event.profileId)
+            is ProxyEvent.TestProfileConnectivity -> checkProfileConnectivity(event.profile)
+
+            ProxyEvent.OpenAddProfileEditor -> openProfileEditor(profile = null)
+            is ProxyEvent.OpenEditProfileEditor -> openProfileEditor(profile = event.profile)
+            ProxyEvent.DismissProfileEditor -> dismissProfileEditor()
+            is ProxyEvent.SaveProfile -> saveProfile(event.profile)
+            is ProxyEvent.TestDraftEndpoint -> testDraftEndpoint(event.host, event.port, event.protocol)
+            ProxyEvent.ResetDraftTestResult -> resetDraftTestResult()
+
+            is ProxyEvent.RequestDeleteProfile -> {
+                localState.update { it.copy(pendingDeleteProfile = event.profile) }
+            }
+            ProxyEvent.DismissDeleteDialog -> {
+                localState.update { it.copy(pendingDeleteProfile = null) }
+            }
+            ProxyEvent.ConfirmDeleteProfile -> confirmDeleteProfile()
+
+            is ProxyEvent.ChangeEngineMode -> setEngineMode(event.mode)
+
+            ProxyEvent.OpenAppFilter -> openAppFilter()
+            ProxyEvent.DismissAppFilter -> dismissAppFilter()
+            is ProxyEvent.ChangeAppFilterMode -> setAppFilterMode(event.mode)
+            is ProxyEvent.ToggleAppPackage -> toggleAppPackage(event.packageName)
+            ProxyEvent.ClearSelectedAppPackages -> clearSelectedAppPackages()
+        }
+    }
+
+    private fun handleToggleVpn() {
+        if (VpnStateHolder.currentStatus.isActive) {
+            ProxyVpnService.stop(getApplication())
+        } else if (repository.currentState.selectedProfile != null) {
+            _effects.trySend(ProxyEffect.RequestVpnConsent)
+        }
+    }
+
+    private fun handleAutoConnectFromTile() {
+        if (!VpnStateHolder.currentStatus.isActive && repository.currentState.selectedProfile != null) {
+            _effects.trySend(ProxyEffect.RequestVpnConsent)
+        }
+    }
+
+    private fun startVpnNow() {
+        val profile = repository.currentState.selectedProfile ?: return
+        ProxyVpnService.start(getApplication(), profile)
+    }
+
+    private fun selectProfile(profileId: String) {
         repository.selectProfile(profileId)
         VpnStateHolder.requestTileRefresh(getApplication())
         val runtime = VpnStateHolder.currentStatus
@@ -77,29 +139,64 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveProfile(profile: ProxyProfile) {
+    private fun openProfileEditor(profile: ProxyProfile?) {
+        draftTestJob?.cancel()
+        localState.update {
+            it.copy(
+                isProfileEditorVisible = true,
+                editingProfile = profile,
+                draftConnectivityResult = ConnectivityCheckResult.Idle,
+            )
+        }
+    }
+
+    private fun dismissProfileEditor() {
+        draftTestJob?.cancel()
+        localState.update {
+            it.copy(
+                isProfileEditorVisible = false,
+                editingProfile = null,
+                draftConnectivityResult = ConnectivityCheckResult.Idle,
+            )
+        }
+    }
+
+    private fun saveProfile(profile: ProxyProfile) {
         val saved = repository.upsertProfile(profile, selectAfterSave = true)
         VpnStateHolder.requestTileRefresh(getApplication())
-        // Clear stale connectivity badge for this profile after editing.
-        connectivityResults.update { it - saved.id }
+        draftTestJob?.cancel()
+        localState.update {
+            it.copy(
+                connectivityResults = it.connectivityResults - saved.id,
+                isProfileEditorVisible = false,
+                editingProfile = null,
+                draftConnectivityResult = ConnectivityCheckResult.Idle,
+            )
+        }
         val runtime = VpnStateHolder.currentStatus
         if (runtime.isActive && runtime.activeProfile?.id == saved.id) {
             ProxyVpnService.switchProfile(getApplication(), saved.id)
         }
     }
 
-    fun deleteProfile(profileId: String) {
+    private fun confirmDeleteProfile() {
+        val target = localState.value.pendingDeleteProfile ?: return
         val runtime = VpnStateHolder.currentStatus
-        repository.deleteProfile(profileId)
-        connectivityResults.update { it - profileId }
-        if (runtime.isActive && runtime.activeProfile?.id == profileId) {
+        repository.deleteProfile(target.id)
+        localState.update {
+            it.copy(
+                connectivityResults = it.connectivityResults - target.id,
+                pendingDeleteProfile = null,
+            )
+        }
+        if (runtime.isActive && runtime.activeProfile?.id == target.id) {
             ProxyVpnService.stop(getApplication())
         } else {
             VpnStateHolder.requestTileRefresh(getApplication())
         }
     }
 
-    fun setEngineMode(mode: ProxyEngineMode) {
+    private fun setEngineMode(mode: ProxyEngineMode) {
         if (repository.currentState.engineMode == mode) return
         repository.setEngineMode(mode)
         val runtime = VpnStateHolder.currentStatus
@@ -109,22 +206,29 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setAppFilterMode(mode: AppFilterMode) {
+    private fun openAppFilter() {
+        localState.update { it.copy(isAppFilterVisible = true) }
+        loadInstalledAppsIfNeeded()
+    }
+
+    private fun dismissAppFilter() {
+        localState.update { it.copy(isAppFilterVisible = false) }
+        reapplyActiveVpnIfRunning()
+    }
+
+    private fun setAppFilterMode(mode: AppFilterMode) {
         repository.setAppFilterMode(mode)
     }
 
-    fun toggleAppPackage(packageName: String) {
+    private fun toggleAppPackage(packageName: String) {
         repository.togglePackageSelection(packageName)
     }
 
-    fun clearSelectedAppPackages() {
+    private fun clearSelectedAppPackages() {
         repository.setSelectedPackages(emptySet())
     }
 
-    /**
-     * Re-applies active VPN configuration when the user finishes editing per-app split rules.
-     */
-    fun reapplyActiveVpnIfRunning() {
+    private fun reapplyActiveVpnIfRunning() {
         val runtime = VpnStateHolder.currentStatus
         val activeId = runtime.activeProfile?.id ?: repository.currentState.selectedProfile?.id
         if (runtime.isActive && activeId != null) {
@@ -132,32 +236,38 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun startVpnNow() {
-        val profile = repository.currentState.selectedProfile ?: return
-        ProxyVpnService.start(getApplication(), profile)
-    }
-
-    fun stopVpnNow() {
-        ProxyVpnService.stop(getApplication())
-    }
-
-    fun checkProfileConnectivity(profile: ProxyProfile) {
-        connectivityResults.update { it + (profile.id to ConnectivityCheckResult.Checking) }
+    private fun checkProfileConnectivity(profile: ProxyProfile) {
+        localState.update {
+            it.copy(connectivityResults = it.connectivityResults + (profile.id to ConnectivityCheckResult.Checking))
+        }
         viewModelScope.launch {
             val result = ProxyConnectivityChecker.check(profile)
-            connectivityResults.update { it + (profile.id to result) }
+            localState.update {
+                it.copy(connectivityResults = it.connectivityResults + (profile.id to result))
+            }
         }
     }
 
-    suspend fun testDraftEndpoint(
-        host: String,
-        port: Int,
-        protocol: ProxyProtocol,
-    ): ConnectivityCheckResult = ProxyConnectivityChecker.checkEndpoint(host, port, protocol)
+    private fun testDraftEndpoint(host: String, port: Int, protocol: ProxyProtocol) {
+        draftTestJob?.cancel()
+        localState.update { it.copy(draftConnectivityResult = ConnectivityCheckResult.Checking) }
+        draftTestJob = viewModelScope.launch {
+            val result = ProxyConnectivityChecker.checkEndpoint(host, port, protocol)
+            localState.update { it.copy(draftConnectivityResult = result) }
+        }
+    }
 
-    fun loadInstalledAppsIfNeeded() {
-        if (installedApps.value.isNotEmpty() || isLoadingApps.value) return
-        isLoadingApps.value = true
+    private fun resetDraftTestResult() {
+        if (localState.value.draftConnectivityResult != ConnectivityCheckResult.Idle) {
+            draftTestJob?.cancel()
+            localState.update { it.copy(draftConnectivityResult = ConnectivityCheckResult.Idle) }
+        }
+    }
+
+    private fun loadInstalledAppsIfNeeded() {
+        val current = localState.value
+        if (current.installedApps.isNotEmpty() || current.isLoadingApps) return
+        localState.update { it.copy(isLoadingApps = true) }
         viewModelScope.launch {
             val apps = withContext(Dispatchers.IO) {
                 val app = getApplication<Application>()
@@ -179,8 +289,12 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
                     .sortedWith(compareBy<InstalledAppInfo> { it.isSystemApp }.thenBy { it.label.lowercase() })
                     .toList()
             }
-            installedApps.value = apps
-            isLoadingApps.value = false
+            localState.update {
+                it.copy(
+                    installedApps = apps,
+                    isLoadingApps = false,
+                )
+            }
         }
     }
 }
