@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">ProxyVpn</string>
+    <string name="tile_label">抓包代理</string>
+    <string name="vpn_notification_channel_name">代理服务状态</string>
+    <string name="vpn_notification_channel_desc">显示当前抓包代理连接状态及快捷断开操作</string>
+    <string name="vpn_disconnect_action">断开代理</string>
+</resources>
