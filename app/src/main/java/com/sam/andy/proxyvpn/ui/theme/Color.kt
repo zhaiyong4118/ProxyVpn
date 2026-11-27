@@ -29,6 +29,10 @@ val StatusConnectedContainerLight = Color(0xFFDDF7EB)
 val StatusConnectedDark = Color(0xFF72E8B9)
 val StatusConnectedContainerDark = Color(0xFF0B3D2C)
 
+val HeroConnectedSurfaceLight = Color(0xFF0A734E)
+val HeroConnectedSurfaceDark = Color(0xFF0B5D40)
+val HeroConnectedLiveDot = Color(0xFF69F0AE)
+
 val StatusWarningLight = Color(0xFF8C4F00)
 val StatusWarningContainerLight = Color(0xFFFFEFCB)
 val StatusWarningDark = Color(0xFFFFCA70)

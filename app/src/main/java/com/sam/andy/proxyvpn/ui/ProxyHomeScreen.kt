@@ -2,6 +2,7 @@ package com.sam.andy.proxyvpn.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,9 +67,10 @@ import com.sam.andy.proxyvpn.model.ProxyProfile
 import com.sam.andy.proxyvpn.model.ProxyProtocol
 import com.sam.andy.proxyvpn.model.VpnConnectionState
 import com.sam.andy.proxyvpn.model.VpnRuntimeStatus
+import com.sam.andy.proxyvpn.ui.theme.HeroConnectedLiveDot
+import com.sam.andy.proxyvpn.ui.theme.HeroConnectedSurfaceDark
+import com.sam.andy.proxyvpn.ui.theme.HeroConnectedSurfaceLight
 import com.sam.andy.proxyvpn.ui.theme.ProxyVpnTheme
-import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerDark
-import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerLight
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedDark
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedLight
 import com.sam.andy.proxyvpn.ui.theme.StatusWarningContainerDark
@@ -102,6 +103,12 @@ fun ProxyHomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                },
+                actions = {
+                    TopBarStatusPill(
+                        state = uiState.vpnStatus.state,
+                        modifier = Modifier.padding(end = 16.dp),
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -237,31 +244,120 @@ fun ProxyHomeScreen(
 }
 
 @Composable
+private fun TopBarStatusPill(
+    state: VpnConnectionState,
+    modifier: Modifier = Modifier,
+) {
+    val isDark = isSystemInDarkTheme()
+    val connectedSurface = if (isDark) HeroConnectedSurfaceDark else HeroConnectedSurfaceLight
+    val warningColor = if (isDark) StatusWarningDark else StatusWarningLight
+    val warningContainer = if (isDark) StatusWarningContainerDark else StatusWarningContainerLight
+
+    val containerColor: Color
+    val contentColor: Color
+    val dotColor: Color
+    val label: String
+    val border: BorderStroke?
+
+    when (state) {
+        VpnConnectionState.CONNECTED -> {
+            containerColor = connectedSurface
+            contentColor = Color.White
+            dotColor = HeroConnectedLiveDot
+            label = "已启动"
+            border = null
+        }
+
+        VpnConnectionState.CONNECTING -> {
+            containerColor = warningContainer
+            contentColor = warningColor
+            dotColor = warningColor
+            label = "启动中"
+            border = null
+        }
+
+        VpnConnectionState.ERROR -> {
+            containerColor = MaterialTheme.colorScheme.errorContainer
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+            dotColor = MaterialTheme.colorScheme.error
+            label = "启动失败"
+            border = null
+        }
+
+        VpnConnectionState.DISCONNECTED -> {
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+            dotColor = MaterialTheme.colorScheme.outline
+            label = "未启动"
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = containerColor,
+        border = border,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ConnectionHeroCard(
     vpnStatus: VpnRuntimeStatus,
     selectedProfile: ProxyProfile?,
     appFilter: AppFilterConfig,
     onEvent: (ProxyEvent) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val isDark = isSystemInDarkTheme()
-    val connectedColor = if (isDark) StatusConnectedDark else StatusConnectedLight
-    val connectedContainer = if (isDark) StatusConnectedContainerDark else StatusConnectedContainerLight
+    val connectedSurface = if (isDark) HeroConnectedSurfaceDark else HeroConnectedSurfaceLight
     val warningColor = if (isDark) StatusWarningDark else StatusWarningLight
     val warningContainer = if (isDark) StatusWarningContainerDark else StatusWarningContainerLight
+    val isConnected = vpnStatus.state == VpnConnectionState.CONNECTED
 
     val targetContainerColor = when (vpnStatus.state) {
-        VpnConnectionState.CONNECTED -> connectedContainer
+        VpnConnectionState.CONNECTED -> connectedSurface
         VpnConnectionState.CONNECTING -> warningContainer
         VpnConnectionState.ERROR -> MaterialTheme.colorScheme.errorContainer
-        VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainerHigh
+        VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainerLow
     }
     val containerColor by animateColorAsState(targetContainerColor, label = "heroBg")
 
-    val accentColor = when (vpnStatus.state) {
-        VpnConnectionState.CONNECTED -> connectedColor
-        VpnConnectionState.CONNECTING -> warningColor
-        VpnConnectionState.ERROR -> MaterialTheme.colorScheme.error
-        VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.primary
+    val borderStroke = when (vpnStatus.state) {
+        VpnConnectionState.CONNECTED -> null
+        VpnConnectionState.CONNECTING -> BorderStroke(1.5.dp, warningColor.copy(alpha = 0.45f))
+        VpnConnectionState.ERROR -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f))
+        VpnConnectionState.DISCONNECTED -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    }
+
+    val titleColor = when (vpnStatus.state) {
+        VpnConnectionState.CONNECTED -> Color.White
+        VpnConnectionState.ERROR -> MaterialTheme.colorScheme.onErrorContainer
+        VpnConnectionState.CONNECTING, VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurface
+    }
+    val subtitleColor = when (vpnStatus.state) {
+        VpnConnectionState.CONNECTED -> Color.White.copy(alpha = 0.86f)
+        VpnConnectionState.ERROR -> MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
+        VpnConnectionState.CONNECTING, VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     var elapsedSeconds by remember(vpnStatus.connectedSinceMs, vpnStatus.state) {
@@ -282,15 +378,19 @@ private fun ConnectionHeroCard(
     val displayProfile = vpnStatus.activeProfile ?: selectedProfile
 
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        border = borderStroke,
         colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (isConnected) 6.dp else 0.dp,
+        ),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -299,96 +399,85 @@ private fun ConnectionHeroCard(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        StatusBadge(
-                            text = when (vpnStatus.state) {
-                                VpnConnectionState.CONNECTED -> "代理运行中 · ${formatDuration(elapsedSeconds)}"
-                                VpnConnectionState.CONNECTING -> "正在建立代理..."
-                                VpnConnectionState.ERROR -> "启动失败"
-                                VpnConnectionState.DISCONNECTED -> "未连接"
-                            },
-                            color = accentColor,
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
+                    HeroStateChip(
+                        state = vpnStatus.state,
+                        elapsedSeconds = elapsedSeconds,
+                        warningColor = warningColor,
+                    )
 
                     Text(
-                        text = displayProfile?.name ?: "尚未配置代理",
-                        style = MaterialTheme.typography.titleLarge,
+                        text = when (vpnStatus.state) {
+                            VpnConnectionState.CONNECTED -> "代理已开启"
+                            VpnConnectionState.CONNECTING -> "正在开启代理..."
+                            VpnConnectionState.ERROR -> "代理启动失败"
+                            VpnConnectionState.DISCONNECTED -> "代理未启动"
+                        },
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        color = titleColor,
                     )
 
                     if (displayProfile != null) {
-                        Text(
-                            text = "${displayProfile.endpoint}  ·  ${displayProfile.protocol.shortName}",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = displayProfile.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = titleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${displayProfile.endpoint}  ·  ${displayProfile.protocol.shortName}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                                color = subtitleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     } else {
                         Text(
                             text = "点击右下角「新增配置」添加电脑抓包地址",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = subtitleColor,
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // Big 1-tap Power Toggle Button
-                val buttonEnabled = vpnStatus.isActive || selectedProfile != null
-                Surface(
-                    modifier = Modifier
-                        .size(68.dp)
-                        .clip(CircleShape)
-                        .clickable(enabled = buttonEnabled) { onEvent(ProxyEvent.ToggleVpn) },
-                    shape = CircleShape,
-                    color = if (buttonEnabled) accentColor else MaterialTheme.colorScheme.surfaceVariant,
-                    shadowElevation = if (buttonEnabled) 4.dp else 0.dp,
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        if (vpnStatus.state == VpnConnectionState.CONNECTING) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
-                                color = Color.White,
-                                strokeWidth = 3.dp,
-                            )
-                        } else {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_power),
-                                contentDescription = if (vpnStatus.isActive) "断开代理" else "开启代理",
-                                tint = if (buttonEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
-                    }
-                }
+                HeroPowerButton(
+                    state = vpnStatus.state,
+                    enabled = vpnStatus.isActive || selectedProfile != null,
+                    connectedSurface = connectedSurface,
+                    warningColor = warningColor,
+                    onClick = { onEvent(ProxyEvent.ToggleVpn) },
+                )
             }
 
-            if (vpnStatus.state == VpnConnectionState.CONNECTED) {
+            if (isConnected) {
                 val bridgeNote = vpnStatus.localBridgePort?.let { " · 本地 SOCKS5 桥接 :$it" }.orEmpty()
-                Text(
-                    text = "${vpnStatus.engineMode.displayName}$bridgeNote · 分流：${appFilter.summaryText()}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accentColor,
-                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White.copy(alpha = 0.14f),
+                ) {
+                    Text(
+                        text = "${vpnStatus.engineMode.displayName}$bridgeNote · 分流：${appFilter.summaryText()}",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                    )
+                }
             }
 
             if (vpnStatus.state == VpnConnectionState.ERROR && !vpnStatus.errorMessage.isNullOrBlank()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
                 ) {
                     Text(
                         text = vpnStatus.errorMessage,
@@ -399,6 +488,163 @@ private fun ConnectionHeroCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HeroStateChip(
+    state: VpnConnectionState,
+    elapsedSeconds: Long,
+    warningColor: Color,
+    modifier: Modifier = Modifier,
+) {
+    val bgColor: Color
+    val fgColor: Color
+    val dotColor: Color
+    val text: String
+
+    when (state) {
+        VpnConnectionState.CONNECTED -> {
+            bgColor = Color.White.copy(alpha = 0.18f)
+            fgColor = Color.White
+            dotColor = HeroConnectedLiveDot
+            text = "运行中 · ${formatDuration(elapsedSeconds)}"
+        }
+
+        VpnConnectionState.CONNECTING -> {
+            bgColor = warningColor.copy(alpha = 0.16f)
+            fgColor = warningColor
+            dotColor = warningColor
+            text = "连接中"
+        }
+
+        VpnConnectionState.ERROR -> {
+            bgColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+            fgColor = MaterialTheme.colorScheme.error
+            dotColor = MaterialTheme.colorScheme.error
+            text = "连接异常"
+        }
+
+        VpnConnectionState.DISCONNECTED -> {
+            bgColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            fgColor = MaterialTheme.colorScheme.onSurfaceVariant
+            dotColor = MaterialTheme.colorScheme.outline
+            text = "已停止 · 直连网络"
+        }
+    }
+
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = bgColor,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = fgColor,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroPowerButton(
+    state: VpnConnectionState,
+    enabled: Boolean,
+    connectedSurface: Color,
+    warningColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isConnected = state == VpnConnectionState.CONNECTED
+    val isConnecting = state == VpnConnectionState.CONNECTING
+
+    val buttonContainerColor = when {
+        !enabled -> MaterialTheme.colorScheme.surfaceVariant
+        isConnected -> Color.White
+        isConnecting -> warningColor
+        state == VpnConnectionState.ERROR -> MaterialTheme.colorScheme.error
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val iconTint = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant
+        isConnected -> connectedSurface
+        isConnecting -> Color.White
+        state == VpnConnectionState.ERROR -> MaterialTheme.colorScheme.onError
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val buttonBorder = when {
+        isConnected -> null
+        !enabled -> null
+        state == VpnConnectionState.DISCONNECTED -> BorderStroke(2.dp, MaterialTheme.colorScheme.outline)
+        else -> null
+    }
+    val captionText = when {
+        isConnected -> "点击断开"
+        isConnecting -> "连接中"
+        else -> "点击开启"
+    }
+    val captionColor = if (isConnected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .background(if (isConnected) Color.White.copy(alpha = 0.22f) else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = enabled, onClick = onClick),
+                shape = CircleShape,
+                color = buttonContainerColor,
+                border = buttonBorder,
+                shadowElevation = if (isConnected) 4.dp else 0.dp,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (isConnecting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(26.dp),
+                            color = Color.White,
+                            strokeWidth = 3.dp,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_power),
+                            contentDescription = captionText,
+                            tint = iconTint,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = captionText,
+            style = MaterialTheme.typography.labelMedium,
+            color = captionColor,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
@@ -773,8 +1019,37 @@ private fun ProxyHomeScreenPreview() {
                     connectedSinceMs = System.currentTimeMillis() - 125_000L,
                 ),
                 connectivityResults = mapOf(
-                    "1" to ConnectivityCheckResult.Reachable(9, "TCP 可达"),
+                    "1" to ConnectivityCheckResult.Reachable(9, "HTTP 代理可用"),
                 ),
+            ),
+            onEvent = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ProxyHomeScreenDisconnectedPreview() {
+    val sampleProfiles = listOf(
+        ProxyProfile(
+            id = "1",
+            name = "MacBook Pro · Proxyman",
+            host = "192.168.1.102",
+            port = 9090,
+            protocol = ProxyProtocol.HTTP,
+            note = "公司工位主力机",
+        ),
+    )
+    ProxyVpnTheme {
+        ProxyHomeScreen(
+            uiState = ProxyUiState(
+                config = ProxyConfigState(
+                    profiles = sampleProfiles,
+                    selectedProfileId = "1",
+                    engineMode = ProxyEngineMode.SYSTEM_PROXY,
+                    appFilter = AppFilterConfig(),
+                ),
+                vpnStatus = VpnRuntimeStatus(state = VpnConnectionState.DISCONNECTED),
             ),
             onEvent = {},
         )
