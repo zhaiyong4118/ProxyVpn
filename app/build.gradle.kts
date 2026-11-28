@@ -44,6 +44,12 @@ android {
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
         }
+
+        debug {
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
