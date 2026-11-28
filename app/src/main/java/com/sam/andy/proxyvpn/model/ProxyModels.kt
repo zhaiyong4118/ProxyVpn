@@ -30,8 +30,8 @@ enum class ProxyEngineMode(val displayName: String, val subtitle: String) {
 
 enum class AppFilterMode(val displayName: String, val description: String) {
     ALL_APPS("全部应用", "代理除本应用外的全部流量"),
-    ALLOW_LIST("仅代理选中应用", "仅勾选的调试 App 走代理，其余直连"),
-    DISALLOW_LIST("排除选中应用", "代理全部应用，但跳过勾选的应用");
+    ALLOW_LIST("选中应用", "仅勾选的调试 App 走代理，其余直连"),
+    DISALLOW_LIST("反选应用", "代理全部应用，但跳过勾选的应用");
 
     companion object {
         fun fromName(name: String?): AppFilterMode =

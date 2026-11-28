@@ -9,18 +9,19 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -28,14 +29,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -44,9 +42,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -103,27 +101,16 @@ fun ProxyHomeScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "多环境抓包代理一键开关",
+                            text = "抓包代理,一键开关",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 },
                 actions = {
-                    TopBarStatusPill(
-                        state = uiState.vpnStatus.state,
-                        modifier = Modifier.padding(end = 4.dp),
-                    )
-                    IconButton(onClick = { onEvent(ProxyEvent.OpenSettings) }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_settings),
-                            contentDescription = "转发与分流设置",
-                        )
-                    }
+                    TopBarStatusPill(state = uiState.vpnStatus.state, modifier = Modifier.padding(end = 12.dp))
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
         floatingActionButton = {
@@ -138,33 +125,34 @@ fun ProxyHomeScreen(
             }
         },
     ) { innerPadding ->
-        LazyColumn(
+        val listState = rememberLazyListState()
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 96.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item(key = "hero") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 ConnectionHeroCard(
                     vpnStatus = uiState.vpnStatus,
-                    selectedProfile = uiState.config.selectedProfile,
+                    hasSelectedProfile = uiState.config.selectedProfile != null,
+                    onEvent = onEvent,
+                )
+
+                EngineAndFilterQuickBar(
                     engineMode = uiState.config.engineMode,
                     appFilter = uiState.config.appFilter,
                     onEvent = onEvent,
                 )
-            }
 
-            item(key = "profiles_header") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 4.dp, bottom = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -187,23 +175,37 @@ fun ProxyHomeScreen(
                     }
                 }
             }
-
-            if (uiState.config.profiles.isEmpty()) {
-                item(key = "empty") {
-                    EmptyProfilesCard(onEvent = onEvent)
-                }
-            } else {
-                items(uiState.config.profiles, key = { it.id }) { profile ->
-                    val isSelected = profile.id == uiState.config.selectedProfile?.id
-                    val isRunning = uiState.vpnStatus.state == VpnConnectionState.CONNECTED &&
-                            uiState.vpnStatus.activeProfile?.id == profile.id
-                    ProfileCard(
-                        profile = profile,
-                        isSelected = isSelected,
-                        isRunning = isRunning,
-                        checkResult = uiState.connectivityResults[profile.id] ?: ConnectivityCheckResult.Idle,
-                        onEvent = onEvent,
-                    )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 6.dp,
+                    bottom = 96.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (uiState.config.profiles.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyProfilesCard(onEvent = onEvent)
+                    }
+                } else {
+                    items(uiState.config.profiles, key = { it.id }) { profile ->
+                        val isSelected = profile.id == uiState.config.selectedProfile?.id
+                        val isRunning = uiState.vpnStatus.state == VpnConnectionState.CONNECTED &&
+                                uiState.vpnStatus.activeProfile?.id == profile.id
+                        ProfileCard(
+                            profile = profile,
+                            isSelected = isSelected,
+                            isRunning = isRunning,
+                            checkResult = uiState.connectivityResults[profile.id] ?: ConnectivityCheckResult.Idle,
+                            onEvent = onEvent,
+                        )
+                    }
                 }
             }
         }
@@ -213,15 +215,6 @@ fun ProxyHomeScreen(
         ProfileEditorSheet(
             editingProfile = uiState.editingProfile,
             testResult = uiState.draftConnectivityResult,
-            onEvent = onEvent,
-        )
-    }
-
-    if (uiState.isSettingsVisible) {
-        ProxySettingsSheet(
-            engineMode = uiState.config.engineMode,
-            isTunBackendAvailable = uiState.isTunBackendAvailable,
-            appFilter = uiState.config.appFilter,
             onEvent = onEvent,
         )
     }
@@ -334,9 +327,7 @@ private fun TopBarStatusPill(
 @Composable
 private fun ConnectionHeroCard(
     vpnStatus: VpnRuntimeStatus,
-    selectedProfile: ProxyProfile?,
-    engineMode: ProxyEngineMode,
-    appFilter: AppFilterConfig,
+    hasSelectedProfile: Boolean,
     onEvent: (ProxyEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -350,7 +341,8 @@ private fun ConnectionHeroCard(
         VpnConnectionState.CONNECTED -> connectedSurface
         VpnConnectionState.CONNECTING -> warningContainer
         VpnConnectionState.ERROR -> MaterialTheme.colorScheme.errorContainer
-        VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainerLow
+        VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainer
+
     }
     val containerColor by animateColorAsState(targetContainerColor, label = "heroBg")
 
@@ -364,12 +356,8 @@ private fun ConnectionHeroCard(
     val titleColor = when (vpnStatus.state) {
         VpnConnectionState.CONNECTED -> Color.White
         VpnConnectionState.ERROR -> MaterialTheme.colorScheme.onErrorContainer
-        VpnConnectionState.CONNECTING, VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurface
-    }
-    val subtitleColor = when (vpnStatus.state) {
-        VpnConnectionState.CONNECTED -> Color.White.copy(alpha = 0.86f)
-        VpnConnectionState.ERROR -> MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.85f)
-        VpnConnectionState.CONNECTING, VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+        VpnConnectionState.CONNECTING -> MaterialTheme.colorScheme.onSurface
+        VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.error
     }
 
     var elapsedSeconds by remember(vpnStatus.connectedSinceMs, vpnStatus.state) {
@@ -387,22 +375,18 @@ private fun ConnectionHeroCard(
         }
     }
 
-    val displayProfile = vpnStatus.activeProfile ?: selectedProfile
-
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
         border = borderStroke,
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = if (isConnected) 6.dp else 0.dp,
-        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isConnected) 6.dp else 0.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -430,89 +414,171 @@ private fun ConnectionHeroCard(
                         fontWeight = FontWeight.Bold,
                         color = titleColor,
                     )
-
-                    if (displayProfile != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = displayProfile.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = titleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${displayProfile.endpoint}  ·  ${displayProfile.protocol.shortName}",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                                color = subtitleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = "点击右下角「新增配置」添加电脑抓包地址",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = subtitleColor,
-                        )
-                    }
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
 
                 HeroPowerButton(
                     state = vpnStatus.state,
-                    enabled = vpnStatus.isActive || selectedProfile != null,
+                    enabled = vpnStatus.isActive || hasSelectedProfile,
                     connectedSurface = connectedSurface,
                     warningColor = warningColor,
                     onClick = { onEvent(ProxyEvent.ToggleVpn) },
                 )
             }
 
-            val targetBannerColor = when (vpnStatus.state) {
-                VpnConnectionState.CONNECTED -> Color.White.copy(alpha = 0.14f)
-                VpnConnectionState.CONNECTING -> warningColor.copy(alpha = 0.14f)
-                VpnConnectionState.ERROR -> MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
-                VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainerHighest
-            }
-            val bannerColor by animateColorAsState(targetBannerColor, label = "heroBannerBg")
-            val bannerTextColor = when (vpnStatus.state) {
-                VpnConnectionState.CONNECTED -> Color.White
-                VpnConnectionState.CONNECTING -> warningColor
-                VpnConnectionState.ERROR -> MaterialTheme.colorScheme.error
-                VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            val bannerText = when (vpnStatus.state) {
-                VpnConnectionState.CONNECTED -> {
-                    val bridgeNote = vpnStatus.localBridgePort?.let { " · 本地桥接 :$it" }.orEmpty()
-                    "${vpnStatus.engineMode.displayName}$bridgeNote · 分流：${appFilter.summaryText()}"
+            if (vpnStatus.state == VpnConnectionState.ERROR) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
+                ) {
+                    Text(
+                        text = vpnStatus.errorMessage?.takeIf { it.isNotBlank() } ?: "代理启动失败，请检查配置后重试",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
-
-                VpnConnectionState.CONNECTING ->
-                    "${vpnStatus.engineMode.displayName} · 分流：${appFilter.summaryText()}"
-
-                VpnConnectionState.ERROR ->
-                    vpnStatus.errorMessage?.takeIf { it.isNotBlank() } ?: "代理启动失败，请检查配置后重试"
-
-                VpnConnectionState.DISCONNECTED ->
-                    "${engineMode.displayName} · 分流：${appFilter.summaryText()}"
             }
+        }
+    }
+}
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = bannerColor,
+@Composable
+private fun EngineAndFilterQuickBar(
+    engineMode: ProxyEngineMode,
+    appFilter: AppFilterConfig,
+    onEvent: (ProxyEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isCustomFilterActive = appFilter.mode != AppFilterMode.ALL_APPS && appFilter.selectedPackages.isNotEmpty()
+    val filterLabel = when {
+        appFilter.mode == AppFilterMode.ALLOW_LIST && appFilter.selectedPackages.isNotEmpty() ->
+            "仅 ${appFilter.selectedPackages.size} 个"
+
+        appFilter.mode == AppFilterMode.DISALLOW_LIST && appFilter.selectedPackages.isNotEmpty() ->
+            "排除 ${appFilter.selectedPackages.size} 个"
+
+        else -> "全部应用"
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(44.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                Text(
-                    text = bannerText,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = bannerTextColor,
-                    maxLines = if (vpnStatus.state == VpnConnectionState.ERROR) Int.MAX_VALUE else 1,
-                    overflow = TextOverflow.Ellipsis,
+                EngineModeSegmentButton(
+                    label = "系统代理",
+                    selected = engineMode == ProxyEngineMode.SYSTEM_PROXY,
+                    onClick = { onEvent(ProxyEvent.ChangeEngineMode(ProxyEngineMode.SYSTEM_PROXY)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                EngineModeSegmentButton(
+                    label = "TUN 接管",
+                    selected = engineMode == ProxyEngineMode.TUN_FORWARD,
+                    onClick = { onEvent(ProxyEvent.ChangeEngineMode(ProxyEngineMode.TUN_FORWARD)) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
                 )
             }
         }
+
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    if (isCustomFilterActive) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainer
+                    }
+                )
+                .clickable { onEvent(ProxyEvent.OpenAppFilter) }
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_apps),
+                    contentDescription = "按 App 分流",
+                    modifier = Modifier.size(16.dp),
+                    tint = if (isCustomFilterActive) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                Text(
+                    text = filterLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isCustomFilterActive) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isCustomFilterActive) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EngineModeSegmentButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        label = "engineSegmentBg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "engineSegmentFg",
+    )
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(11.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -621,7 +687,6 @@ private fun HeroPowerButton(
         isConnecting -> "连接中"
         else -> "点击开启"
     }
-    val captionColor = if (isConnected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
 
     Column(
         modifier = modifier,
@@ -661,146 +726,6 @@ private fun HeroPowerButton(
                         )
                     }
                 }
-            }
-        }
-
-        Text(
-            text = captionText,
-            style = MaterialTheme.typography.labelMedium,
-            color = captionColor,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ProxySettingsSheet(
-    engineMode: ProxyEngineMode,
-    isTunBackendAvailable: Boolean,
-    appFilter: AppFilterConfig,
-    onEvent: (ProxyEvent) -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = { onEvent(ProxyEvent.DismissSettings) },
-        sheetState = sheetState,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "高级设置",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                TextButton(onClick = { onEvent(ProxyEvent.DismissSettings) }) {
-                    Text("完成")
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "转发引擎模式",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    ProxyEngineMode.entries.forEach { mode ->
-                        val suffix = if (mode == ProxyEngineMode.TUN_FORWARD && !isTunBackendAvailable) {
-                            " (预留)"
-                        } else {
-                            ""
-                        }
-                        FilterChip(
-                            selected = engineMode == mode,
-                            onClick = { onEvent(ProxyEvent.ChangeEngineMode(mode)) },
-                            label = { Text("${mode.displayName}$suffix") },
-                        )
-                    }
-                }
-                Text(
-                    text = engineMode.subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            HorizontalDivider()
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onEvent(ProxyEvent.OpenAppFilter) }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Surface(
-                        modifier = Modifier.size(40.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_apps),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                    Column {
-                        Text(
-                            text = "按 App 分流",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = appFilter.summaryText(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                TextButton(onClick = { onEvent(ProxyEvent.OpenAppFilter) }) {
-                    Text("配置")
-                }
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-            ) {
-                Text(
-                    text = "提示：可在系统下拉控制中心添加「抓包代理」快捷磁贴，无需打开 App 一键开关。",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }
@@ -886,11 +811,7 @@ private fun ProfileCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ProtocolChip(protocol = profile.protocol)
                         Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = profile.endpoint,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Text(text = profile.endpoint, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.weight(1F))
                         TextButton(
                             onClick = { onEvent(ProxyEvent.TestProfileConnectivity(profile)) },

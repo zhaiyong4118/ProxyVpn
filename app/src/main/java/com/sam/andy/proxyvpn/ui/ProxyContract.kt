@@ -23,7 +23,6 @@ data class ProxyUiState(
     val isProfileEditorVisible: Boolean = false,
     val editingProfile: ProxyProfile? = null,
     val draftConnectivityResult: ConnectivityCheckResult = ConnectivityCheckResult.Idle,
-    val isSettingsVisible: Boolean = false,
     val isAppFilterVisible: Boolean = false,
     val pendingDeleteProfile: ProxyProfile? = null,
 )
@@ -58,9 +57,7 @@ sealed class ProxyEvent {
     data object DismissDeleteDialog : ProxyEvent()
     data object ConfirmDeleteProfile : ProxyEvent()
 
-    // Settings & engine mode
-    data object OpenSettings : ProxyEvent()
-    data object DismissSettings : ProxyEvent()
+    // Engine mode
     data class ChangeEngineMode(val mode: ProxyEngineMode) : ProxyEvent()
 
     // Per-app split tunneling sheet
