@@ -361,7 +361,12 @@ private fun ConnectionHeroCard(
     }
 
     var elapsedSeconds by remember(vpnStatus.connectedSinceMs, vpnStatus.state) {
-        mutableLongStateOf(0L)
+        val initial = if (vpnStatus.state == VpnConnectionState.CONNECTED && vpnStatus.connectedSinceMs != null) {
+            ((System.currentTimeMillis() - vpnStatus.connectedSinceMs) / 1000L).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        mutableLongStateOf(initial)
     }
     LaunchedEffect(vpnStatus.connectedSinceMs, vpnStatus.state) {
         val startMs = vpnStatus.connectedSinceMs
@@ -944,6 +949,14 @@ private fun ProxyHomeScreenPreview() {
     val sampleProfiles = listOf(
         ProxyProfile(
             id = "1",
+            name = "adb-reverse-9090",
+            host = "127.0.0.1",
+            port = 9090,
+            protocol = ProxyProtocol.HTTP,
+            note = "使用 adb reverse tcp:9090 tcp:9090 反向端口转发",
+        ),
+        ProxyProfile(
+            id = "2",
             name = "MacBook Pro · Proxyman",
             host = "192.168.1.102",
             port = 9090,
@@ -951,7 +964,7 @@ private fun ProxyHomeScreenPreview() {
             note = "公司工位主力机",
         ),
         ProxyProfile(
-            id = "2",
+            id = "3",
             name = "Mac mini · SOCKS5",
             host = "192.168.1.200",
             port = 1080,
@@ -978,7 +991,8 @@ private fun ProxyHomeScreenPreview() {
                     connectedSinceMs = System.currentTimeMillis() - 125_000L,
                 ),
                 connectivityResults = mapOf(
-                    "1" to ConnectivityCheckResult.Reachable(9, "HTTP 代理可用"),
+                    "1" to ConnectivityCheckResult.Reachable(8, "HTTP 代理可用"),
+                    "2" to ConnectivityCheckResult.Reachable(14, "HTTP 代理可用"),
                 ),
             ),
             onEvent = {},
@@ -992,6 +1006,14 @@ private fun ProxyHomeScreenDisconnectedPreview() {
     val sampleProfiles = listOf(
         ProxyProfile(
             id = "1",
+            name = "adb-reverse-9090",
+            host = "127.0.0.1",
+            port = 9090,
+            protocol = ProxyProtocol.HTTP,
+            note = "使用 adb reverse tcp:9090 tcp:9090 反向端口转发",
+        ),
+        ProxyProfile(
+            id = "2",
             name = "MacBook Pro · Proxyman",
             host = "192.168.1.102",
             port = 9090,
@@ -1005,7 +1027,7 @@ private fun ProxyHomeScreenDisconnectedPreview() {
                 config = ProxyConfigState(
                     profiles = sampleProfiles,
                     selectedProfileId = "1",
-                    engineMode = ProxyEngineMode.SYSTEM_PROXY,
+                    engineMode = ProxyEngineMode.TUN_FORWARD,
                     appFilter = AppFilterConfig(),
                 ),
                 vpnStatus = VpnRuntimeStatus(state = VpnConnectionState.DISCONNECTED),

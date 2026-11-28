@@ -9,6 +9,14 @@
 
 ---
 
+## 界面预览
+
+| 首页（代理已开启） | 首页（未启动 · TUN 接管） | 新增 / 编辑配置 | 按 App 分流 |
+| :---: | :---: | :---: | :---: |
+| <img src="./screenshot/home_connected.png" alt="首页-代理已开启" width="210" /> | <img src="./screenshot/home_disconnected.png" alt="首页-未启动" width="210" /> | <img src="./screenshot/profile_editor.png" alt="新增编辑配置" width="210" /> | <img src="./screenshot/app_filter.png" alt="按App分流" width="210" /> |
+
+---
+
 ## 为什么做这个工具？
 
 在日常移动开发调试抓包时，传统方式往往非常繁琐：

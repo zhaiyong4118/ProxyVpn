@@ -9,6 +9,14 @@ A lightweight local VPN proxy toggle designed for **Android development and netw
 
 ---
 
+## Screenshots
+
+| Home (Connected) | Home (Idle · TUN Mode) | Add / Edit Profile | Per-App Split Tunneling |
+| :---: | :---: | :---: | :---: |
+| <img src="./screenshot/home_connected.png" alt="Home Connected" width="210" /> | <img src="./screenshot/home_disconnected.png" alt="Home Disconnected" width="210" /> | <img src="./screenshot/profile_editor.png" alt="Profile Editor" width="210" /> | <img src="./screenshot/app_filter.png" alt="App Filter" width="210" /> |
+
+---
+
 ## Why This Tool?
 
 Traditional ways of routing Android debug traffic to a desktop capture proxy are cumbersome:

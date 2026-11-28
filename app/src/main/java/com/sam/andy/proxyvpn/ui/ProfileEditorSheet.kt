@@ -1,11 +1,14 @@
 package com.sam.andy.proxyvpn.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -14,9 +17,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,15 +41,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.sam.andy.proxyvpn.R
 import com.sam.andy.proxyvpn.model.ConnectivityCheckResult
+import com.sam.andy.proxyvpn.model.ProxyConfigState
 import com.sam.andy.proxyvpn.model.ProxyProfile
 import com.sam.andy.proxyvpn.model.ProxyProtocol
+import com.sam.andy.proxyvpn.model.VpnConnectionState
+import com.sam.andy.proxyvpn.model.VpnRuntimeStatus
+import com.sam.andy.proxyvpn.ui.theme.ProxyVpnTheme
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerDark
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerLight
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedDark
@@ -73,6 +84,24 @@ fun ProfileEditorSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    ModalBottomSheet(
+        onDismissRequest = { onEvent(ProxyEvent.DismissProfileEditor) },
+        sheetState = sheetState,
+    ) {
+        ProfileEditorSheetContent(
+            editingProfile = editingProfile,
+            testResult = testResult,
+            onEvent = onEvent,
+        )
+    }
+}
+
+@Composable
+private fun ProfileEditorSheetContent(
+    editingProfile: ProxyProfile?,
+    testResult: ConnectivityCheckResult,
+    onEvent: (ProxyEvent) -> Unit,
+) {
     var name by remember(editingProfile) { mutableStateOf(editingProfile?.name.orEmpty()) }
     var host by remember(editingProfile) { mutableStateOf(editingProfile?.host.orEmpty()) }
     var portText by remember(editingProfile) {
@@ -102,19 +131,15 @@ fun ProfileEditorSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = { onEvent(ProxyEvent.DismissProfileEditor) },
-        sheetState = sheetState,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp)
+            .navigationBarsPadding()
+            .imePadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding()
-                .imePadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
             Text(
                 text = if (editingProfile == null) "新增代理配置" else "编辑代理配置",
                 style = MaterialTheme.typography.titleLarge,
@@ -305,6 +330,56 @@ fun ProfileEditorSheet(
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true)
+@Composable
+private fun ProfileEditorSheetPreview() {
+    val sampleProfile = ProxyProfile(
+        id = "2",
+        name = "MacBook Pro · Proxyman",
+        host = "192.168.1.102",
+        port = 9090,
+        protocol = ProxyProtocol.HTTP,
+        bypassHosts = listOf("localhost", "127.0.0.1"),
+        note = "公司工位主力机",
+    )
+    ProxyVpnTheme {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ProxyHomeScreen(
+                uiState = ProxyUiState(
+                    config = ProxyConfigState(
+                        profiles = listOf(sampleProfile),
+                        selectedProfileId = sampleProfile.id,
+                    ),
+                    vpnStatus = VpnRuntimeStatus(state = VpnConnectionState.DISCONNECTED),
+                ),
+                onEvent = {},
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.32f)),
+            )
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 1.dp,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BottomSheetDefaults.DragHandle()
+                    ProfileEditorSheetContent(
+                        editingProfile = sampleProfile,
+                        testResult = ConnectivityCheckResult.Reachable(9, "HTTP 代理可用"),
+                        onEvent = {},
+                    )
+                }
+            }
         }
     }
 }

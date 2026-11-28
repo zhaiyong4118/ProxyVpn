@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -50,12 +54,19 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import com.sam.andy.proxyvpn.R
 import com.sam.andy.proxyvpn.model.AppFilterConfig
 import com.sam.andy.proxyvpn.model.AppFilterMode
 import com.sam.andy.proxyvpn.model.InstalledAppInfo
+import com.sam.andy.proxyvpn.model.ProxyConfigState
+import com.sam.andy.proxyvpn.model.ProxyProfile
+import com.sam.andy.proxyvpn.model.ProxyProtocol
+import com.sam.andy.proxyvpn.model.VpnConnectionState
+import com.sam.andy.proxyvpn.model.VpnRuntimeStatus
+import com.sam.andy.proxyvpn.ui.theme.ProxyVpnTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -68,6 +79,26 @@ fun AppFilterSheet(
     onEvent: (ProxyEvent) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = { onEvent(ProxyEvent.DismissAppFilter) },
+        sheetState = sheetState,
+    ) {
+        AppFilterSheetContent(
+            appFilter = appFilter,
+            installedApps = installedApps,
+            isLoadingApps = isLoadingApps,
+            onEvent = onEvent,
+        )
+    }
+}
+
+@Composable
+private fun AppFilterSheetContent(
+    appFilter: AppFilterConfig,
+    installedApps: List<InstalledAppInfo>,
+    isLoadingApps: Boolean,
+    onEvent: (ProxyEvent) -> Unit,
+) {
     var searchQuery by remember { mutableStateOf("") }
     var showSystemApps by remember { mutableStateOf(false) }
 
@@ -89,18 +120,14 @@ fun AppFilterSheet(
             .toList()
     }
 
-    ModalBottomSheet(
-        onDismissRequest = { onEvent(ProxyEvent.DismissAppFilter) },
-        sheetState = sheetState,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.86f)
+            .padding(horizontal = 20.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.86f)
-                .padding(horizontal = 20.dp)
-                .navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -248,7 +275,6 @@ fun AppFilterSheet(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-        }
     }
 }
 
@@ -334,4 +360,70 @@ private fun Drawable.toSizedBitmap(sizePx: Int): Bitmap {
     setBounds(0, 0, canvas.width, canvas.height)
     draw(canvas)
     return bmp
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Preview(showBackground = true)
+@Composable
+private fun AppFilterSheetPreview() {
+    val sampleProfile = ProxyProfile(
+        id = "1",
+        name = "adb-reverse-9090",
+        host = "127.0.0.1",
+        port = 9090,
+        protocol = ProxyProtocol.HTTP,
+    )
+    val sampleApps = listOf(
+        InstalledAppInfo("com.example.debugapp", "MyDebugApp (Dev)", isSystemApp = false),
+        InstalledAppInfo("com.example.flutter.shop", "Flutter Shop Demo", isSystemApp = false),
+        InstalledAppInfo("com.android.chrome", "Chrome", isSystemApp = false),
+        InstalledAppInfo("com.example.api.tester", "API Client", isSystemApp = false),
+        InstalledAppInfo("tv.danmaku.bili", "哔哩哔哩", isSystemApp = false),
+        InstalledAppInfo("com.tencent.mm", "微信", isSystemApp = false),
+    )
+    val filter = AppFilterConfig(
+        mode = AppFilterMode.ALLOW_LIST,
+        selectedPackages = setOf("com.example.debugapp", "com.example.flutter.shop"),
+    )
+    ProxyVpnTheme {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ProxyHomeScreen(
+                uiState = ProxyUiState(
+                    config = ProxyConfigState(
+                        profiles = listOf(sampleProfile),
+                        selectedProfileId = sampleProfile.id,
+                        appFilter = filter,
+                    ),
+                    vpnStatus = VpnRuntimeStatus(
+                        state = VpnConnectionState.CONNECTED,
+                        activeProfile = sampleProfile,
+                    ),
+                ),
+                onEvent = {},
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.32f)),
+            )
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 1.dp,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    BottomSheetDefaults.DragHandle()
+                    AppFilterSheetContent(
+                        appFilter = filter,
+                        installedApps = sampleApps,
+                        isLoadingApps = false,
+                        onEvent = {},
+                    )
+                }
+            }
+        }
+    }
 }
