@@ -46,7 +46,6 @@
             android:name=".vpn.ProxyVpnService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
-            android:icon="@mipmap/ic_launcher"
             android:permission="android.permission.BIND_VPN_SERVICE">
             <intent-filter>
                 <action android:name="android.net.VpnService" />

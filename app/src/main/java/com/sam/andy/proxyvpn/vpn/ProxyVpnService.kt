@@ -7,14 +7,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.VpnService
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.createBitmap
 import com.sam.andy.proxyvpn.MainActivity
 import com.sam.andy.proxyvpn.R
 import com.sam.andy.proxyvpn.data.ProxyConfigRepository
@@ -33,8 +30,6 @@ class ProxyVpnService : VpnService() {
 
     @Volatile
     private var activeEngine: ProxyEngine? = null
-
-    private val appIconBitmap: Bitmap? by lazy { renderAppIconBitmap() }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -204,7 +199,6 @@ class ProxyVpnService : VpnService() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vpn_tile)
             .setColor(ContextCompat.getColor(this, R.color.notification_accent))
-            .apply { appIconBitmap?.let { setLargeIcon(it) } }
             .setContentTitle(title)
             .setContentText(content)
             .setStyle(NotificationCompat.BigTextStyle().bigText(content))
@@ -218,23 +212,6 @@ class ProxyVpnService : VpnService() {
                 stopPendingIntent,
             )
             .build()
-    }
-
-    private fun renderAppIconBitmap(): Bitmap? {
-        return runCatching {
-            val drawable = runCatching { packageManager.getApplicationIcon(applicationInfo) }.getOrNull()
-                ?: ContextCompat.getDrawable(this, R.mipmap.ic_launcher)
-                ?: return null
-            val width = resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_width)
-                .coerceAtLeast(128)
-            val height = resources.getDimensionPixelSize(android.R.dimen.notification_large_icon_height)
-                .coerceAtLeast(128)
-            val bitmap = createBitmap(width, height)
-            val canvas = Canvas(bitmap)
-            drawable.setBounds(0, 0, width, height)
-            drawable.draw(canvas)
-            bitmap
-        }.getOrNull()
     }
 
     companion object {
