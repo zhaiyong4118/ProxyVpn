@@ -26,11 +26,7 @@ object ProxyConnectivityChecker {
         checkEndpoint(profile.host, profile.port, profile.protocol)
     }
 
-    suspend fun checkEndpoint(
-        host: String,
-        port: Int,
-        protocol: ProxyProtocol,
-    ): ConnectivityCheckResult = withContext(Dispatchers.IO) {
+    suspend fun checkEndpoint(host: String, port: Int, protocol: ProxyProtocol): ConnectivityCheckResult = withContext(Dispatchers.IO) {
         val trimmedHost = host.trim()
         if (trimmedHost.isEmpty() || port !in 1..65535) {
             return@withContext ConnectivityCheckResult.Unreachable("地址或端口无效")

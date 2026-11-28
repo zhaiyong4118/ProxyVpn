@@ -28,17 +28,13 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: ProxyViewModel by viewModels()
 
-    private val vpnConsentLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
+    private val vpnConsentLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == RESULT_OK) {
             viewModel.onEvent(ProxyEvent.VpnConsentGranted)
         }
     }
 
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { _ ->
+    private val notificationPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
         // Foreground VPN service works even without notification permission; no blocking needed.
     }
 
@@ -51,10 +47,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             ProxyVpnTheme {
                 val uiState by viewModel.uiState.collectAsState()
-                ProxyHomeScreen(
-                    uiState = uiState,
-                    onEvent = viewModel::onEvent,
-                )
+                ProxyHomeScreen(uiState = uiState, onEvent = viewModel::onEvent)
             }
         }
 
@@ -97,10 +90,7 @@ class MainActivity : ComponentActivity() {
 
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
+            val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             if (!granted) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
