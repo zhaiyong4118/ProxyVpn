@@ -2,6 +2,7 @@ package com.sam.andy.proxyvpn.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -29,6 +30,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -124,16 +127,15 @@ fun ProxyHomeScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            FloatingActionButton(
+                shape = CircleShape,
                 onClick = { onEvent(ProxyEvent.OpenAddProfileEditor) },
-                icon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_add),
-                        contentDescription = null,
-                    )
-                },
-                text = { Text("新增配置") },
-            )
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = null,
+                )
+            }
         },
     ) { innerPadding ->
         LazyColumn(
@@ -152,6 +154,7 @@ fun ProxyHomeScreen(
                 ConnectionHeroCard(
                     vpnStatus = uiState.vpnStatus,
                     selectedProfile = uiState.config.selectedProfile,
+                    engineMode = uiState.config.engineMode,
                     appFilter = uiState.config.appFilter,
                     onEvent = onEvent,
                 )
@@ -193,7 +196,7 @@ fun ProxyHomeScreen(
                 items(uiState.config.profiles, key = { it.id }) { profile ->
                     val isSelected = profile.id == uiState.config.selectedProfile?.id
                     val isRunning = uiState.vpnStatus.state == VpnConnectionState.CONNECTED &&
-                        uiState.vpnStatus.activeProfile?.id == profile.id
+                            uiState.vpnStatus.activeProfile?.id == profile.id
                     ProfileCard(
                         profile = profile,
                         isSelected = isSelected,
@@ -332,6 +335,7 @@ private fun TopBarStatusPill(
 private fun ConnectionHeroCard(
     vpnStatus: VpnRuntimeStatus,
     selectedProfile: ProxyProfile?,
+    engineMode: ProxyEngineMode,
     appFilter: AppFilterConfig,
     onEvent: (ProxyEvent) -> Unit,
     modifier: Modifier = Modifier,
@@ -465,35 +469,48 @@ private fun ConnectionHeroCard(
                 )
             }
 
-            if (isConnected) {
-                val bridgeNote = vpnStatus.localBridgePort?.let { " · 本地 SOCKS5 桥接 :$it" }.orEmpty()
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.White.copy(alpha = 0.14f),
-                ) {
-                    Text(
-                        text = "${vpnStatus.engineMode.displayName}$bridgeNote · 分流：${appFilter.summaryText()}",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Color.White,
-                    )
+            val targetBannerColor = when (vpnStatus.state) {
+                VpnConnectionState.CONNECTED -> Color.White.copy(alpha = 0.14f)
+                VpnConnectionState.CONNECTING -> warningColor.copy(alpha = 0.14f)
+                VpnConnectionState.ERROR -> MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+                VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainerHighest
+            }
+            val bannerColor by animateColorAsState(targetBannerColor, label = "heroBannerBg")
+            val bannerTextColor = when (vpnStatus.state) {
+                VpnConnectionState.CONNECTED -> Color.White
+                VpnConnectionState.CONNECTING -> warningColor
+                VpnConnectionState.ERROR -> MaterialTheme.colorScheme.error
+                VpnConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val bannerText = when (vpnStatus.state) {
+                VpnConnectionState.CONNECTED -> {
+                    val bridgeNote = vpnStatus.localBridgePort?.let { " · 本地 SOCKS5 桥接 :$it" }.orEmpty()
+                    "${vpnStatus.engineMode.displayName}$bridgeNote · 分流：${appFilter.summaryText()}"
                 }
+
+                VpnConnectionState.CONNECTING ->
+                    "${vpnStatus.engineMode.displayName} · 分流：${appFilter.summaryText()}"
+
+                VpnConnectionState.ERROR ->
+                    vpnStatus.errorMessage?.takeIf { it.isNotBlank() } ?: "代理启动失败，请检查配置后重试"
+
+                VpnConnectionState.DISCONNECTED ->
+                    "${engineMode.displayName} · 分流：${appFilter.summaryText()}"
             }
 
-            if (vpnStatus.state == VpnConnectionState.ERROR && !vpnStatus.errorMessage.isNullOrBlank()) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                ) {
-                    Text(
-                        text = vpnStatus.errorMessage,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = bannerColor,
+            ) {
+                Text(
+                    text = bannerText,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = bannerTextColor,
+                    maxLines = if (vpnStatus.state == VpnConnectionState.ERROR) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -800,8 +817,8 @@ private fun ProfileCard(
     val isDark = isSystemInDarkTheme()
     val connectedColor = if (isDark) StatusConnectedDark else StatusConnectedLight
     val border = when {
-        isRunning -> BorderStroke(1.5.dp, connectedColor)
-        isSelected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        isRunning -> BorderStroke(5.dp, connectedColor)
+        isSelected -> BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
         else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
 
@@ -812,7 +829,7 @@ private fun ProfileCard(
         border = border,
         colors = CardDefaults.outlinedCardColors(
             containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.18f)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
             } else {
                 MaterialTheme.colorScheme.surface
             },
@@ -821,47 +838,74 @@ private fun ProfileCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 10.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(
-                    selected = isSelected,
-                    onClick = { onEvent(ProxyEvent.SelectProfile(profile.id)) },
-                )
-
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .padding(end = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = profile.name,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.weight(1f),
                         )
+                        if (isRunning) StatusBadge(text = "运行中", color = connectedColor)
+                        Image(
+                            painter = painterResource(R.drawable.ic_edit),
+                            contentDescription = "编辑 ${profile.name}",
+                            colorFilter = ColorFilter.tint(Color.Black),
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp)
+                                .size(20.dp)
+                                .clickable(null, null) {
+                                    onEvent(ProxyEvent.OpenEditProfileEditor(profile))
+                                },
+                        )
+
+                        Image(
+                            painter = painterResource(R.drawable.ic_delete),
+                            contentDescription = "删除 ${profile.name}",
+                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.error),
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp)
+                                .size(20.dp)
+                                .clickable(null, null) {
+                                    onEvent(ProxyEvent.RequestDeleteProfile(profile))
+                                },
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         ProtocolChip(protocol = profile.protocol)
-                        if (isRunning) {
-                            StatusBadge(text = "运行中", color = connectedColor)
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = profile.endpoint,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.weight(1F))
+                        TextButton(
+                            onClick = { onEvent(ProxyEvent.TestProfileConnectivity(profile)) },
+                            enabled = checkResult != ConnectivityCheckResult.Checking,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_speed),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("测速")
                         }
                     }
 
-                    Text(
-                        text = profile.endpoint,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
 
                     if (profile.note.isNotBlank()) {
                         Text(
@@ -876,12 +920,8 @@ private fun ProfileCard(
             }
 
             if (checkResult != ConnectivityCheckResult.Idle) {
-                ConnectivityResultBanner(
-                    result = checkResult,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
+                ConnectivityResultBanner(result = checkResult)
             }
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -889,35 +929,6 @@ private fun ProfileCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
-                    onClick = { onEvent(ProxyEvent.TestProfileConnectivity(profile)) },
-                    enabled = checkResult != ConnectivityCheckResult.Checking,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_speed),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("测速")
-                }
-
-                IconButton(onClick = { onEvent(ProxyEvent.OpenEditProfileEditor(profile)) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_edit),
-                        contentDescription = "编辑 ${profile.name}",
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-
-                IconButton(onClick = { onEvent(ProxyEvent.RequestDeleteProfile(profile)) }) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_delete),
-                        contentDescription = "删除 ${profile.name}",
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
             }
         }
     }
