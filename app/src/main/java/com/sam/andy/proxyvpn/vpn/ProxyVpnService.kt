@@ -18,8 +18,17 @@ import com.sam.andy.proxyvpn.data.ProxyConfigRepository
 import com.sam.andy.proxyvpn.model.ProxyEngineMode
 import com.sam.andy.proxyvpn.model.ProxyProfile
 
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+
 class ProxyVpnService : VpnService() {
 
+    private val engineExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "ProxyVpn-EngineWorker").apply { isDaemon = true }
+    }
+    private val operationSeq = AtomicLong(0L)
+
+    @Volatile
     private var activeEngine: ProxyEngine? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -45,8 +54,10 @@ class ProxyVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        operationSeq.incrementAndGet()
         activeEngine?.stop()
         activeEngine = null
+        engineExecutor.shutdownNow()
         if (VpnStateHolder.currentStatus.isActive) {
             VpnStateHolder.setDisconnected(this)
         }
@@ -68,6 +79,7 @@ class ProxyVpnService : VpnService() {
             return
         }
 
+        // Satisfy Android foreground service requirement immediately on the main thread.
         ensureNotificationChannel()
         VpnStateHolder.setConnecting(this, profile, config.engineMode)
         startForegroundWithNotification(
@@ -77,44 +89,63 @@ class ProxyVpnService : VpnService() {
             )
         )
 
-        activeEngine?.stop()
-        val engine: ProxyEngine = when (config.engineMode) {
-            ProxyEngineMode.SYSTEM_PROXY -> SystemHttpProxyEngine()
-            ProxyEngineMode.TUN_FORWARD -> TunForwardEngine()
-        }
+        val seq = operationSeq.incrementAndGet()
+        engineExecutor.execute {
+            if (seq != operationSeq.get()) return@execute
 
-        when (val result = engine.start(this, profile, config.appFilter)) {
-            is EngineStartResult.Started -> {
-                activeEngine = engine
-                VpnStateHolder.setConnected(
-                    context = this,
-                    profile = profile,
-                    engineMode = config.engineMode,
-                    localBridgePort = result.localBridgePort,
-                )
-                val bridgeNote = result.localBridgePort?.let { " (本地桥 :$it)" }.orEmpty()
-                val notification = buildNotification(
-                    title = "代理已开启 · ${profile.name}",
-                    content = "${profile.endpoint} · ${profile.protocol.shortName}$bridgeNote · ${config.appFilter.summaryText()}",
-                )
-                startForegroundWithNotification(notification)
+            activeEngine?.stop()
+            activeEngine = null
+
+            val engine: ProxyEngine = when (config.engineMode) {
+                ProxyEngineMode.SYSTEM_PROXY -> SystemHttpProxyEngine()
+                ProxyEngineMode.TUN_FORWARD -> TunForwardEngine()
             }
 
-            is EngineStartResult.Failed -> {
-                activeEngine = null
-                VpnStateHolder.setError(this, profile, config.engineMode, result.reason)
-                ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                stopSelf()
+            val result = engine.start(this, profile, config.appFilter)
+            if (seq != operationSeq.get()) {
+                // Superseded by a newer start/stop request while starting.
+                engine.stop()
+                return@execute
+            }
+
+            when (result) {
+                is EngineStartResult.Started -> {
+                    activeEngine = engine
+                    VpnStateHolder.setConnected(
+                        context = this,
+                        profile = profile,
+                        engineMode = config.engineMode,
+                        localBridgePort = result.localBridgePort,
+                    )
+                    val bridgeNote = result.localBridgePort?.let { " (本地桥 :$it)" }.orEmpty()
+                    val notification = buildNotification(
+                        title = "代理已开启 · ${profile.name}",
+                        content = "${profile.endpoint} · ${profile.protocol.shortName}$bridgeNote · ${config.appFilter.summaryText()}",
+                    )
+                    startForegroundWithNotification(notification)
+                }
+
+                is EngineStartResult.Failed -> {
+                    activeEngine = null
+                    VpnStateHolder.setError(this, profile, config.engineMode, result.reason)
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
     }
 
     private fun stopVpnInternal() {
-        activeEngine?.stop()
-        activeEngine = null
+        val seq = operationSeq.incrementAndGet()
         VpnStateHolder.setDisconnected(this)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        engineExecutor.execute {
+            activeEngine?.stop()
+            activeEngine = null
+            if (seq == operationSeq.get()) {
+                stopSelf()
+            }
+        }
     }
 
     private fun startForegroundWithNotification(notification: Notification) {

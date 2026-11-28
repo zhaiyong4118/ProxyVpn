@@ -19,7 +19,7 @@ enum class ProxyEngineMode(val displayName: String, val subtitle: String) {
     ),
     TUN_FORWARD(
         displayName = "TUN 全流量接管",
-        subtitle = "预留 tun2socks 原生内核扩展位，可捕获 Flutter 及忽略系统代理的流量"
+        subtitle = "基于 hev-socks5-tunnel 原生引擎 + mapdns，可强制捕获 Flutter 及 Proxy.NO_PROXY 流量"
     );
 
     companion object {

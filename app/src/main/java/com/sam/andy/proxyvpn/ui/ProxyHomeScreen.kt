@@ -466,7 +466,7 @@ private fun ConnectionHeroCard(
             }
 
             if (isConnected) {
-                val bridgeNote = vpnStatus.localBridgePort?.let { " · 本地 SOCKS5 桥接 :$it" }.orEmpty()
+                val bridgeNote = vpnStatus.localBridgePort?.let { " · 本地桥接 :$it" }.orEmpty()
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),

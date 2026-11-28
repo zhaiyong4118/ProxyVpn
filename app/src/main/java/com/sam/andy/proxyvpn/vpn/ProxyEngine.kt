@@ -154,17 +154,28 @@ class SystemHttpProxyEngine : ProxyEngine {
 }
 
 /**
- * Extension point for plugging in a native L3-to-proxy engine (e.g., hev-socks5-tunnel / tun2proxy).
+ * Native L3-to-SOCKS5 engine contract (implemented by [HevSocks5TunBackend]).
  */
 interface TunPacketBackend {
-    fun start(tunFd: Int, profile: ProxyProfile)
+    fun start(
+        context: android.content.Context,
+        tunFd: Int,
+        socksHost: String,
+        socksPort: Int,
+        mtu: Int,
+    )
+
     fun stop()
 }
 
 /**
- * Full-traffic TUN capture engine skeleton. Once a [TunPacketBackend] implementation is registered
- * (for example via JNI wrapping hev-socks5-tunnel), this engine routes 0.0.0.0/0 into the TUN FD
- * and hands the FD to the backend so even Flutter and proxy-ignoring apps are captured.
+ * Full-traffic L3 TUN capture engine backed by `hev-socks5-tunnel`.
+ *
+ * Routes 0.0.0.0/0 and virtual DNS (`198.18.0.2`, handled by `mapdns`) into the TUN interface so
+ * Flutter apps, `Proxy.NO_PROXY` clients, and raw TCP sockets are forced through the proxy.
+ * - SOCKS5 profiles connect directly from `hev-socks5-tunnel` to the upstream SOCKS5 server.
+ * - HTTP/HTTPS profiles automatically spin up [LocalSocks5ToHttpBridge] so `hev-socks5-tunnel`
+ *   forwards every connection through `HTTP CONNECT` to Proxyman / Charles / Whistle.
  */
 class TunForwardEngine(
     private val backendProvider: () -> TunPacketBackend? = { registeredBackend },
@@ -174,6 +185,7 @@ class TunForwardEngine(
 
     private var vpnInterface: ParcelFileDescriptor? = null
     private var activeBackend: TunPacketBackend? = null
+    private var httpBridge: LocalSocks5ToHttpBridge? = null
 
     override fun start(
         service: VpnService,
@@ -181,47 +193,96 @@ class TunForwardEngine(
         appFilter: AppFilterConfig,
     ): EngineStartResult {
         val backend = backendProvider()
-            ?: return EngineStartResult.Failed(
-                "TUN 全流量接管已预留扩展接口（TunPacketBackend），当前未集成原生 tun2socks 内核。请切换为「轻量系统代理」使用，或接入 hev-socks5-tunnel 等原生引擎。"
-            )
+            ?: return EngineStartResult.Failed("未找到 TUN 原生转发引擎实现")
 
         stop()
 
+        var bridgePort: Int? = null
+        val socksHost: String
+        val socksPort: Int
+
+        if (profile.protocol == ProxyProtocol.HTTP) {
+            val bridge = LocalSocks5ToHttpBridge(
+                upstreamHost = profile.host,
+                upstreamPort = profile.port,
+                bypassHosts = profile.bypassHosts,
+                protectSocket = { socket -> service.protect(socket) },
+            )
+            try {
+                bridgePort = bridge.start()
+                httpBridge = bridge
+                socksHost = "127.0.0.1"
+                socksPort = bridgePort
+            } catch (e: Exception) {
+                bridge.stop()
+                return EngineStartResult.Failed("本地 HTTP 转发桥接启动失败: ${e.message ?: "未知错误"}")
+            }
+        } else {
+            val resolved = resolveProxyHostToIp(profile.host)
+                ?: return EngineStartResult.Failed("无法解析代理主机地址: ${profile.host}")
+            socksHost = resolved
+            socksPort = profile.port
+        }
+
         return try {
+            val mtu = HevSocks5TunBackend.TUN_MTU
             val builder = service.Builder()
                 .setSession("ProxyVpn TUN · ${profile.name}")
-                .setMtu(1500)
-                .addAddress("10.215.174.1", 24)
+                .setMtu(mtu)
+                .addAddress(HevSocks5TunBackend.TUN_IPV4_ADDRESS, 24)
                 .addRoute("0.0.0.0", 0)
-                .addDnsServer("8.8.8.8")
+                // Virtual DNS server handled locally inside hev-socks5-tunnel's mapdns module.
+                .addDnsServer(HevSocks5TunBackend.MAPDNS_ADDRESS)
 
+            // Self package is always excluded inside applyPerAppFilter so native sockets & local bridge never loop.
             SystemHttpProxyEngine.applyPerAppFilter(builder, service.packageName, appFilter)
 
             val established = builder.establish()
-                ?: return EngineStartResult.Failed("TUN 虚拟网卡创建失败，请检查 VPN 权限")
+            if (established == null) {
+                stop()
+                return EngineStartResult.Failed("TUN 虚拟网卡创建失败，请检查 VPN 权限且无其他冲突 VPN")
+            }
 
             vpnInterface = established
             activeBackend = backend
-            backend.start(established.fd, profile)
-            EngineStartResult.Started()
-        } catch (e: Exception) {
+            // Pass getFd() (NOT detachFd) because hev-socks5-tunnel never closes an external TUN fd.
+            backend.start(
+                context = service.applicationContext,
+                tunFd = established.fd,
+                socksHost = socksHost,
+                socksPort = socksPort,
+                mtu = mtu,
+            )
+            EngineStartResult.Started(localBridgePort = bridgePort)
+        } catch (e: Throwable) {
             stop()
             EngineStartResult.Failed("TUN 转发启动失败: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
     override fun stop() {
+        // Stop native tunnel first so it stops reading before we close the TUN fd.
         runCatching { activeBackend?.stop() }
         activeBackend = null
         runCatching { vpnInterface?.close() }
         vpnInterface = null
+        runCatching { httpBridge?.stop() }
+        httpBridge = null
     }
 
     companion object {
         @Volatile
-        var registeredBackend: TunPacketBackend? = null
+        var registeredBackend: TunPacketBackend? = HevSocks5TunBackend()
 
         val isBackendAvailable: Boolean
             get() = registeredBackend != null
+
+        private fun resolveProxyHostToIp(host: String): String? {
+            val trimmed = host.trim()
+            if (trimmed.isEmpty()) return null
+            return runCatching {
+                java.net.InetAddress.getByName(trimmed).hostAddress
+            }.getOrNull()
+        }
     }
 }
