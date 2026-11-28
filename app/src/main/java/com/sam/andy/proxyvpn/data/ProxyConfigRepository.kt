@@ -12,13 +12,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import androidx.core.content.edit
 
 /**
  * Persists proxy profiles, active engine mode, and per-app split-tunnel rules.
  */
-class ProxyConfigRepository private constructor(
-    private val store: KeyValueStore,
-) {
+class ProxyConfigRepository private constructor(private val store: KeyValueStore) {
     private val _state = MutableStateFlow(loadInitialState())
     val state: StateFlow<ProxyConfigState> = _state.asStateFlow()
 
@@ -130,22 +129,22 @@ class ProxyConfigRepository private constructor(
         }
         // Provide helpful starter templates on first launch so the user can edit or connect quickly.
         val defaultProxyman = ProxyProfile(
-            id = "preset-proxyman",
-            name = "MacBook · Proxyman",
-            host = "192.168.1.100",
+            id = "preset-adb-reverse-9090",
+            name = "adb-reverse-9090",
+            host = "127.0.0.1",
             port = 9090,
             protocol = ProxyProtocol.HTTP,
             bypassHosts = ProxyProfile.DEFAULT_BYPASS_HOSTS,
-            note = "请改为电脑局域网 IP（Proxyman 默认 9090）",
+            note = "使用 adb reverse tcp:9090 tcp:9090 反向端口转发",
         )
         val defaultCharles = ProxyProfile(
-            id = "preset-charles",
-            name = "Mac mini · Charles",
-            host = "192.168.1.101",
-            port = 8888,
+            id = "preset-proxyMan",
+            name = "http-proxy",
+            host = "192.168.20.80",
+            port = 9090,
             protocol = ProxyProtocol.HTTP,
             bypassHosts = ProxyProfile.DEFAULT_BYPASS_HOSTS,
-            note = "请改为电脑局域网 IP（Charles 默认 8888）",
+            note = "",
         )
         val initial = ProxyConfigState(
             profiles = listOf(defaultProxyman, defaultCharles),
@@ -165,7 +164,7 @@ class ProxyConfigRepository private constructor(
     private class SharedPrefsStore(private val prefs: SharedPreferences) : KeyValueStore {
         override fun getString(key: String): String? = prefs.getString(key, null)
         override fun putString(key: String, value: String) {
-            prefs.edit().putString(key, value).apply()
+            prefs.edit { putString(key, value) }
         }
     }
 
