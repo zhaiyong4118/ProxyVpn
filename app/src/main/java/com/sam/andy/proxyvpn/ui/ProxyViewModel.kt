@@ -4,10 +4,12 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.sam.andy.proxyvpn.data.LocalIpMonitor
 import com.sam.andy.proxyvpn.data.ProxyConfigRepository
 import com.sam.andy.proxyvpn.model.AppFilterMode
 import com.sam.andy.proxyvpn.model.ConnectivityCheckResult
 import com.sam.andy.proxyvpn.model.InstalledAppInfo
+import com.sam.andy.proxyvpn.model.LocalLanIpInfo
 import com.sam.andy.proxyvpn.model.ProxyEngineMode
 import com.sam.andy.proxyvpn.model.ProxyProfile
 import com.sam.andy.proxyvpn.model.ProxyProtocol
@@ -50,6 +52,7 @@ internal class ProxyActionController(
     private val scope: CoroutineScope,
     private val connectivityProbe: suspend (String, Int, ProxyProtocol) -> ConnectivityCheckResult,
     private val installedAppsLoader: suspend () -> List<InstalledAppInfo> = { emptyList() },
+    localLanIpFlow: Flow<LocalLanIpInfo> = MutableStateFlow(LocalLanIpInfo()),
     private val isTunBackendAvailable: Boolean = true,
     sharingStarted: SharingStarted = SharingStarted.WhileSubscribed(5_000),
 ) {
@@ -76,11 +79,13 @@ internal class ProxyActionController(
     val uiState: StateFlow<ProxyUiState> = combine(
         repository.state,
         vpnStatusFlow,
+        localLanIpFlow,
         localState,
-    ) { config, status, local ->
+    ) { config, status, lanIp, local ->
         ProxyUiState(
             config = config,
             vpnStatus = status,
+            localLanIp = lanIp,
             connectivityResults = local.connectivityResults,
             isTestingAll = local.isTestingAll,
             installedApps = local.installedApps,
@@ -366,6 +371,7 @@ class ProxyViewModel(application: Application) : AndroidViewModel(application) {
             ProxyConnectivityChecker.checkEndpoint(host, port, protocol)
         },
         installedAppsLoader = { loadInstalledApps(getApplication()) },
+        localLanIpFlow = LocalIpMonitor.observeLanIp(application),
         isTunBackendAvailable = TunForwardEngine.isBackendAvailable,
     )
 

@@ -116,3 +116,23 @@ data class InstalledAppInfo(
     val label: String,
     val isSystemApp: Boolean,
 )
+
+enum class LanTransport(val label: String) {
+    WIFI("Wi-Fi"),
+    ETHERNET("以太网"),
+}
+
+data class LocalLanIpInfo(
+    val ipAddress: String? = null,
+    val transport: LanTransport = LanTransport.WIFI,
+) {
+    val isConnected: Boolean
+        get() = !ipAddress.isNullOrBlank()
+
+    val displayText: String
+        get() = if (isConnected) {
+            "${transport.label} · $ipAddress"
+        } else {
+            "Wi-Fi · 未连接"
+        }
+}

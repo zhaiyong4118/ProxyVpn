@@ -68,6 +68,8 @@ import com.sam.andy.proxyvpn.R
 import com.sam.andy.proxyvpn.model.AppFilterConfig
 import com.sam.andy.proxyvpn.model.AppFilterMode
 import com.sam.andy.proxyvpn.model.ConnectivityCheckResult
+import com.sam.andy.proxyvpn.model.LanTransport
+import com.sam.andy.proxyvpn.model.LocalLanIpInfo
 import com.sam.andy.proxyvpn.model.ProxyConfigState
 import com.sam.andy.proxyvpn.model.ProxyEngineMode
 import com.sam.andy.proxyvpn.model.ProxyProfile
@@ -104,18 +106,7 @@ fun ProxyHomeScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = "ProxyVpn",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = "抓包代理,一键开关",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    TopBarTitleWithLanIp(lanIp = uiState.localLanIp)
                 },
                 actions = {
                     TopBarStatusPill(state = uiState.vpnStatus.state, modifier = Modifier.padding(end = 12.dp))
@@ -329,6 +320,28 @@ fun ProxyHomeScreen(
                     Text("取消")
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun TopBarTitleWithLanIp(
+    lanIp: LocalLanIpInfo,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = "ProxyVpn",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
+        Text(
+            text = lanIp.displayText,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -1175,6 +1188,10 @@ private fun ProxyHomeScreenPreview() {
                     activeProfile = sampleProfiles.first(),
                     engineMode = ProxyEngineMode.SYSTEM_PROXY,
                     connectedSinceMs = System.currentTimeMillis() - 125_000L,
+                ),
+                localLanIp = LocalLanIpInfo(
+                    ipAddress = "192.168.1.56",
+                    transport = LanTransport.WIFI,
                 ),
                 connectivityResults = mapOf(
                     "1" to ConnectivityCheckResult.Reachable(8, "HTTP 代理可用"),

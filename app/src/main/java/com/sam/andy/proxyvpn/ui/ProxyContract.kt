@@ -3,6 +3,7 @@ package com.sam.andy.proxyvpn.ui
 import com.sam.andy.proxyvpn.model.AppFilterMode
 import com.sam.andy.proxyvpn.model.ConnectivityCheckResult
 import com.sam.andy.proxyvpn.model.InstalledAppInfo
+import com.sam.andy.proxyvpn.model.LocalLanIpInfo
 import com.sam.andy.proxyvpn.model.ProxyConfigState
 import com.sam.andy.proxyvpn.model.ProxyEngineMode
 import com.sam.andy.proxyvpn.model.ProxyProfile
@@ -16,6 +17,7 @@ import com.sam.andy.proxyvpn.vpn.TunForwardEngine
 data class ProxyUiState(
     val config: ProxyConfigState = ProxyConfigState(),
     val vpnStatus: VpnRuntimeStatus = VpnRuntimeStatus(),
+    val localLanIp: LocalLanIpInfo = LocalLanIpInfo(),
     val connectivityResults: Map<String, ConnectivityCheckResult> = emptyMap(),
     val isTestingAll: Boolean = false,
     val installedApps: List<InstalledAppInfo> = emptyList(),
