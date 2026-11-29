@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,13 +25,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,6 +74,10 @@ import com.sam.andy.proxyvpn.model.ProxyProfile
 import com.sam.andy.proxyvpn.model.ProxyProtocol
 import com.sam.andy.proxyvpn.model.VpnConnectionState
 import com.sam.andy.proxyvpn.model.VpnRuntimeStatus
+import com.sam.andy.proxyvpn.ui.theme.ActionCapsuleContainerDark
+import com.sam.andy.proxyvpn.ui.theme.ActionCapsuleContainerLight
+import com.sam.andy.proxyvpn.ui.theme.ActionCapsuleContentDark
+import com.sam.andy.proxyvpn.ui.theme.ActionCapsuleContentLight
 import com.sam.andy.proxyvpn.ui.theme.HeroConnectedLiveDot
 import com.sam.andy.proxyvpn.ui.theme.HeroConnectedSurfaceDark
 import com.sam.andy.proxyvpn.ui.theme.HeroConnectedSurfaceLight
@@ -117,26 +123,50 @@ fun ProxyHomeScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
-        floatingActionButton = {
+        bottomBar = {
             if (uiState.config.profiles.isNotEmpty()) {
-                FloatingActionButton(
-                    shape = CircleShape,
-                    onClick = {
-                        if (!uiState.isTestingAll) {
-                            onEvent(ProxyEvent.TestAllProfiles)
-                        }
-                    },
+                val isDark = isSystemInDarkTheme()
+                val capsuleBg = if (isDark) ActionCapsuleContainerDark else ActionCapsuleContainerLight
+                val capsuleFg = if (isDark) ActionCapsuleContentDark else ActionCapsuleContentLight
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
                 ) {
-                    if (uiState.isTestingAll) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.5.dp,
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_speed),
-                            contentDescription = "测试全部配置",
-                        )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Button(
+                            onClick = { onEvent(ProxyEvent.TestAllProfiles) },
+                            enabled = !uiState.isTestingAll,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = capsuleBg,
+                                contentColor = capsuleFg,
+                                disabledContainerColor = capsuleBg.copy(alpha = 0.55f),
+                                disabledContentColor = capsuleFg.copy(alpha = 0.85f),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .height(48.dp),
+                        ) {
+                            if (uiState.isTestingAll) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = capsuleFg,
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("测试中...")
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_speed),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("测试全部")
+                            }
+                        }
                     }
                 }
             }
@@ -173,7 +203,7 @@ fun ProxyHomeScreen(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
-                HorizontalDivider(thickness = 8.dp, color = Color.LightGray.copy(alpha = 0.5F))
+                HorizontalDivider(thickness = 8.dp, color = MaterialTheme.colorScheme.surfaceContainer)
 
                 Row(
                     modifier = Modifier
@@ -224,7 +254,7 @@ fun ProxyHomeScreen(
                     start = 16.dp,
                     end = 16.dp,
                     top = 8.dp,
-                    bottom = 88.dp,
+                    bottom = 16.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
