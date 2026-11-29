@@ -260,7 +260,8 @@ private fun AppFilterSheetContent(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f),
+                            .weight(1f)
+                            .consumeUpwardSheetOverscroll(),
                     ) {
                         items(filteredApps, key = { it.packageName }) { app ->
                             val checked = app.packageName in appFilter.selectedPackages

@@ -6,10 +6,14 @@ import com.sam.andy.proxyvpn.model.ProxyProfile
 import com.sam.andy.proxyvpn.model.ProxyProtocol
 import com.sam.andy.proxyvpn.model.VpnConnectionState
 import com.sam.andy.proxyvpn.model.VpnRuntimeStatus
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.unit.Velocity
 import com.sam.andy.proxyvpn.ui.ProxyActionController
 import com.sam.andy.proxyvpn.ui.ProxyEvent
 import com.sam.andy.proxyvpn.ui.ProxyVpnBridge
 import com.sam.andy.proxyvpn.ui.compactUnreachableLabel
+import com.sam.andy.proxyvpn.ui.createConsumeUpwardSheetOverscrollConnection
 import com.sam.andy.proxyvpn.ui.moveItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -392,5 +396,40 @@ class ProxyViewModelLogicTest {
         assertEquals(items, items.moveItem(1, 1))
         assertEquals(items, items.moveItem(-1, 2))
         assertEquals(items, items.moveItem(0, 99))
+    }
+
+    @Test
+    fun consumeUpwardSheetOverscroll_swallowsUpwardOnlyAndAllowsDownwardDismiss() = runBlocking {
+        val conn = createConsumeUpwardSheetOverscrollConnection()
+
+        // Upward leftover scroll/fling (available.y < 0) must be consumed.
+        assertEquals(
+            Offset(0f, -120f),
+            conn.onPostScroll(Offset.Zero, Offset(15f, -120f), NestedScrollSource.UserInput),
+        )
+        assertEquals(
+            Velocity(0f, -5000f),
+            conn.onPostFling(Velocity.Zero, Velocity(200f, -5000f)),
+        )
+
+        // Downward leftover scroll/fling (available.y > 0) must pass through for pull-to-dismiss.
+        assertEquals(
+            Offset.Zero,
+            conn.onPostScroll(Offset.Zero, Offset(0f, 120f), NestedScrollSource.UserInput),
+        )
+        assertEquals(
+            Velocity.Zero,
+            conn.onPostFling(Velocity.Zero, Velocity(0f, 3000f)),
+        )
+
+        // Pre-scroll / pre-fling should never be intercepted so sheet expansion gestures still work.
+        assertEquals(
+            Offset.Zero,
+            conn.onPreScroll(Offset(0f, -100f), NestedScrollSource.UserInput),
+        )
+        assertEquals(
+            Velocity.Zero,
+            conn.onPreFling(Velocity(0f, -3000f)),
+        )
     }
 }

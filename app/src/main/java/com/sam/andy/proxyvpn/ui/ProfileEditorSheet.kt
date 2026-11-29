@@ -133,6 +133,7 @@ private fun ProfileEditorSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .consumeUpwardSheetOverscroll()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .navigationBarsPadding()
