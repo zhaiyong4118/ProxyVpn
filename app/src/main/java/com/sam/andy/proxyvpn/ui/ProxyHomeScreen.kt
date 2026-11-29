@@ -143,25 +143,29 @@ fun ProxyHomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    .padding(top = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ConnectionHeroCard(
                     vpnStatus = uiState.vpnStatus,
                     hasSelectedProfile = uiState.config.selectedProfile != null,
                     onEvent = onEvent,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
 
                 EngineAndFilterQuickBar(
                     engineMode = uiState.config.engineMode,
                     appFilter = uiState.config.appFilter,
                     onEvent = onEvent,
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
+
+                HorizontalDivider(thickness = 8.dp, color = Color.LightGray.copy(alpha = 0.5F))
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 2.dp),
+                        .padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
