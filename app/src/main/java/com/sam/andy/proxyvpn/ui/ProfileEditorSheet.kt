@@ -115,7 +115,6 @@ private fun ProfileEditorSheetContent(
             (editingProfile?.bypassHosts ?: ProxyProfile.DEFAULT_BYPASS_HOSTS).joinToString(", ")
         )
     }
-    var note by remember(editingProfile) { mutableStateOf(editingProfile?.note.orEmpty()) }
     var hostError by remember { mutableStateOf<String?>(null) }
     var portError by remember { mutableStateOf<String?>(null) }
 
@@ -250,15 +249,6 @@ private fun ProfileEditorSheetContent(
                 singleLine = true,
             )
 
-            OutlinedTextField(
-                value = note,
-                onValueChange = { note = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("备注（可选）") },
-                placeholder = { Text("例如：仅用于抓测试环境 API") },
-                singleLine = true,
-            )
-
             // Inline connectivity feedback
             if (testResult != ConnectivityCheckResult.Idle) {
                 ConnectivityResultBanner(result = testResult)
@@ -309,7 +299,6 @@ private fun ProfileEditorSheetContent(
                                 port = valid.second,
                                 protocol = protocol,
                                 bypassHosts = bypassList,
-                                note = note.trim(),
                             )
                         } else {
                             ProxyProfile(
@@ -318,7 +307,6 @@ private fun ProfileEditorSheetContent(
                                 port = valid.second,
                                 protocol = protocol,
                                 bypassHosts = bypassList,
-                                note = note.trim(),
                             )
                         }
                         onEvent(ProxyEvent.SaveProfile(profile))
@@ -344,7 +332,6 @@ private fun ProfileEditorSheetPreview() {
         port = 9090,
         protocol = ProxyProtocol.HTTP,
         bypassHosts = listOf("localhost", "127.0.0.1"),
-        note = "公司工位主力机",
     )
     ProxyVpnTheme {
         Box(modifier = Modifier.fillMaxSize()) {

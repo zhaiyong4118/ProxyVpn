@@ -30,12 +30,11 @@ class ProxyConfigRepositoryTest {
             profiles = listOf(
                 ProxyProfile(
                     id = "p-1",
-                    name = "Mac \"Studio\" · 公司",
+                    name = "Mac \"Studio\" \\ 公司",
                     host = "192.168.10.22",
                     port = 9090,
                     protocol = ProxyProtocol.HTTP,
                     bypassHosts = listOf("localhost", "127.0.0.1", "*.internal"),
-                    note = "Line1\nLine2 \\ test",
                     updatedAt = 123456789L,
                 ),
                 ProxyProfile(
@@ -45,7 +44,6 @@ class ProxyConfigRepositoryTest {
                     port = 1080,
                     protocol = ProxyProtocol.SOCKS5,
                     bypassHosts = emptyList(),
-                    note = "",
                     updatedAt = 987654321L,
                 ),
             ),
@@ -62,6 +60,38 @@ class ProxyConfigRepositoryTest {
 
         assertNotNull(decoded)
         assertEquals(original, decoded)
+    }
+
+    @Test
+    fun codec_decodesLegacyJsonContainingNoteField() {
+        val legacyJson = """
+            {
+              "selectedProfileId":"legacy-1",
+              "engineMode":"SYSTEM_PROXY",
+              "appFilterMode":"ALL_APPS",
+              "selectedPackages":[],
+              "profiles":[
+                {
+                  "id":"legacy-1",
+                  "name":"Legacy Profile",
+                  "host":"127.0.0.1",
+                  "port":9090,
+                  "protocol":"HTTP",
+                  "bypassHosts":["localhost"],
+                  "note":"old legacy note",
+                  "updatedAt":1000
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = ProxyConfigCodec.decode(legacyJson)
+
+        assertNotNull(decoded)
+        assertEquals("legacy-1", decoded!!.selectedProfileId)
+        assertEquals(1, decoded.profiles.size)
+        assertEquals("Legacy Profile", decoded.profiles.first().name)
+        assertEquals("127.0.0.1:9090", decoded.profiles.first().endpoint)
     }
 
     @Test

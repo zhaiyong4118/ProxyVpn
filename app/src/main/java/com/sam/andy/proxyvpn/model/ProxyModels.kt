@@ -46,7 +46,6 @@ data class ProxyProfile(
     val port: Int,
     val protocol: ProxyProtocol = ProxyProtocol.HTTP,
     val bypassHosts: List<String> = DEFAULT_BYPASS_HOSTS,
-    val note: String = "",
     val updatedAt: Long = System.currentTimeMillis(),
 ) {
     val endpoint: String

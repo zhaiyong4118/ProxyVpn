@@ -32,7 +32,6 @@ class ProxyConfigRepository private constructor(private val store: KeyValueStore
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .distinct(),
-            note = profile.note.trim(),
             updatedAt = System.currentTimeMillis(),
         )
         updateAndPersist { current ->
@@ -163,7 +162,6 @@ class ProxyConfigRepository private constructor(private val store: KeyValueStore
             port = 9090,
             protocol = ProxyProtocol.HTTP,
             bypassHosts = ProxyProfile.DEFAULT_BYPASS_HOSTS,
-            note = "使用 adb reverse tcp:9090 tcp:9090 反向端口转发",
         )
         val defaultCharles = ProxyProfile(
             id = "preset-proxyMan",
@@ -172,7 +170,6 @@ class ProxyConfigRepository private constructor(private val store: KeyValueStore
             port = 9090,
             protocol = ProxyProtocol.HTTP,
             bypassHosts = ProxyProfile.DEFAULT_BYPASS_HOSTS,
-            note = "",
         )
         val initial = ProxyConfigState(
             profiles = listOf(defaultProxyman, defaultCharles),
@@ -252,8 +249,6 @@ object ProxyConfigCodec {
             sb.append("\"bypassHosts\":")
             appendStringArray(sb, profile.bypassHosts)
             sb.append(',')
-            appendField(sb, "note", profile.note)
-            sb.append(',')
             sb.append("\"updatedAt\":").append(profile.updatedAt)
             sb.append('}')
         }
@@ -283,7 +278,6 @@ object ProxyConfigCodec {
                 val bypassHosts = (map["bypassHosts"] as? List<*>)
                     ?.mapNotNull { it as? String }
                     ?: ProxyProfile.DEFAULT_BYPASS_HOSTS
-                val note = (map["note"] as? String).orEmpty()
                 val updatedAt = (map["updatedAt"] as? Number)?.toLong() ?: 0L
                 ProxyProfile(
                     id = id,
@@ -292,7 +286,6 @@ object ProxyConfigCodec {
                     port = port,
                     protocol = protocol,
                     bypassHosts = bypassHosts,
-                    note = note,
                     updatedAt = updatedAt,
                 )
             } ?: emptyList()

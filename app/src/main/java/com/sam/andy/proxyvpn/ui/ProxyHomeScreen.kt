@@ -798,9 +798,16 @@ private fun ProfileCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = isSystemInDarkTheme()
+    val connectedSurface = if (isDark) HeroConnectedSurfaceDark else HeroConnectedSurfaceLight
+    val selectedContainer = if (isDark) {
+        StatusConnectedContainerDark.copy(alpha = 0.65f)
+    } else {
+        StatusConnectedContainerLight.copy(alpha = 0.65f)
+    }
     val border = when {
-        isDragging -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-        isSelected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        isDragging -> BorderStroke(2.dp, connectedSurface)
+        isSelected -> BorderStroke(1.5.dp, connectedSurface)
         else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
 
@@ -811,7 +818,7 @@ private fun ProfileCard(
         border = border,
         colors = CardDefaults.outlinedCardColors(
             containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                selectedContainer
             } else {
                 MaterialTheme.colorScheme.surface
             },
@@ -852,15 +859,8 @@ private fun ProfileCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ProtocolChip(protocol = profile.protocol)
-                    val subtitle = remember(profile.endpoint, profile.note) {
-                        if (profile.note.isNotBlank()) {
-                            "${profile.endpoint} · ${profile.note}"
-                        } else {
-                            profile.endpoint
-                        }
-                    }
                     Text(
-                        text = subtitle,
+                        text = profile.endpoint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1093,7 +1093,6 @@ private fun ProxyHomeScreenPreview() {
             host = "127.0.0.1",
             port = 9090,
             protocol = ProxyProtocol.HTTP,
-            note = "使用 adb reverse tcp:9090 tcp:9090 反向端口转发",
         ),
         ProxyProfile(
             id = "2",
@@ -1101,7 +1100,6 @@ private fun ProxyHomeScreenPreview() {
             host = "192.168.1.102",
             port = 9090,
             protocol = ProxyProtocol.HTTP,
-            note = "公司工位主力机",
         ),
         ProxyProfile(
             id = "3",
@@ -1109,7 +1107,6 @@ private fun ProxyHomeScreenPreview() {
             host = "192.168.1.200",
             port = 1080,
             protocol = ProxyProtocol.SOCKS5,
-            note = "家里调试机",
         ),
         ProxyProfile(
             id = "4",
@@ -1117,7 +1114,6 @@ private fun ProxyHomeScreenPreview() {
             host = "192.168.1.88",
             port = 8899,
             protocol = ProxyProtocol.HTTP,
-            note = "",
         ),
         ProxyProfile(
             id = "5",
@@ -1125,7 +1121,6 @@ private fun ProxyHomeScreenPreview() {
             host = "10.0.2.15",
             port = 8888,
             protocol = ProxyProtocol.HTTP,
-            note = "联调专用",
         ),
     )
     ProxyVpnTheme {
@@ -1169,7 +1164,6 @@ private fun ProxyHomeScreenDisconnectedPreview() {
             host = "127.0.0.1",
             port = 9090,
             protocol = ProxyProtocol.HTTP,
-            note = "使用 adb reverse tcp:9090 tcp:9090 反向端口转发",
         ),
         ProxyProfile(
             id = "2",
@@ -1177,7 +1171,6 @@ private fun ProxyHomeScreenDisconnectedPreview() {
             host = "192.168.1.102",
             port = 9090,
             protocol = ProxyProtocol.HTTP,
-            note = "公司工位主力机",
         ),
     )
     ProxyVpnTheme {
