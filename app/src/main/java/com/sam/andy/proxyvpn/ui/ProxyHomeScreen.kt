@@ -118,14 +118,27 @@ fun ProxyHomeScreen(
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                shape = CircleShape,
-                onClick = { onEvent(ProxyEvent.OpenAddProfileEditor) },
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_add),
-                    contentDescription = null,
-                )
+            if (uiState.config.profiles.isNotEmpty()) {
+                FloatingActionButton(
+                    shape = CircleShape,
+                    onClick = {
+                        if (!uiState.isTestingAll) {
+                            onEvent(ProxyEvent.TestAllProfiles)
+                        }
+                    },
+                ) {
+                    if (uiState.isTestingAll) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.5.dp,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_speed),
+                            contentDescription = "测试全部配置",
+                        )
+                    }
+                }
             }
         },
     ) { innerPadding ->
@@ -186,29 +199,17 @@ fun ProxyHomeScreen(
                             )
                         }
                     }
-                    if (uiState.config.profiles.isNotEmpty()) {
-                        TextButton(
-                            onClick = { onEvent(ProxyEvent.TestAllProfiles) },
-                            enabled = !uiState.isTestingAll,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                        ) {
-                            if (uiState.isTestingAll) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("测试中...")
-                            } else {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_speed),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("测试全部")
-                            }
-                        }
+                    TextButton(
+                        onClick = { onEvent(ProxyEvent.OpenAddProfileEditor) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_add),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("新增配置")
                     }
                 }
             }
