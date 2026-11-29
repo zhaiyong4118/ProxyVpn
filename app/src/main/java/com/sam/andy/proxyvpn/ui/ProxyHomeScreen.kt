@@ -2,7 +2,6 @@ package com.sam.andy.proxyvpn.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -28,14 +27,14 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,22 +43,25 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.sam.andy.proxyvpn.R
 import com.sam.andy.proxyvpn.model.AppFilterConfig
 import com.sam.andy.proxyvpn.model.AppFilterMode
@@ -74,6 +76,8 @@ import com.sam.andy.proxyvpn.ui.theme.HeroConnectedLiveDot
 import com.sam.andy.proxyvpn.ui.theme.HeroConnectedSurfaceDark
 import com.sam.andy.proxyvpn.ui.theme.HeroConnectedSurfaceLight
 import com.sam.andy.proxyvpn.ui.theme.ProxyVpnTheme
+import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerDark
+import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerLight
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedDark
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedLight
 import com.sam.andy.proxyvpn.ui.theme.StatusWarningContainerDark
@@ -126,6 +130,11 @@ fun ProxyHomeScreen(
         },
     ) { innerPadding ->
         val listState = rememberLazyListState()
+        val dragDropState = rememberProfileDragDropState(
+            lazyListState = listState,
+            items = uiState.config.profiles,
+            onCommitOrder = { orderedIds -> onEvent(ProxyEvent.ReorderProfiles(orderedIds)) },
+        )
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -152,25 +161,49 @@ fun ProxyHomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 4.dp),
+                        .padding(top = 2.dp, bottom = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "代理配置 (${uiState.config.profiles.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    val selected = uiState.config.selectedProfile
-                    if (selected != null) {
-                        TextButton(onClick = { onEvent(ProxyEvent.TestProfileConnectivity(selected)) }) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_speed),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "代理配置 (${uiState.config.profiles.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (uiState.config.profiles.size > 1) {
+                            Text(
+                                text = "长按拖动排序",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("测试当前配置")
+                        }
+                    }
+                    if (uiState.config.profiles.isNotEmpty()) {
+                        TextButton(
+                            onClick = { onEvent(ProxyEvent.TestAllProfiles) },
+                            enabled = !uiState.isTestingAll,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        ) {
+                            if (uiState.isTestingAll) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(14.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("测试中...")
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_speed),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("测试全部")
+                            }
                         }
                     }
                 }
@@ -180,30 +213,48 @@ fun ProxyHomeScreen(
                 state = listState,
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .profileListDragToReorder(dragDropState),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 6.dp,
-                    bottom = 96.dp,
+                    top = 8.dp,
+                    bottom = 88.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (uiState.config.profiles.isEmpty()) {
+                if (dragDropState.displayItems.isEmpty()) {
                     item(key = "empty") {
                         EmptyProfilesCard(onEvent = onEvent)
                     }
                 } else {
-                    items(uiState.config.profiles, key = { it.id }) { profile ->
+                    items(dragDropState.displayItems, key = { it.id }) { profile ->
                         val isSelected = profile.id == uiState.config.selectedProfile?.id
-                        val isRunning = uiState.vpnStatus.state == VpnConnectionState.CONNECTED &&
-                                uiState.vpnStatus.activeProfile?.id == profile.id
+                        val isDragging = dragDropState.draggedItemId == profile.id
+                        val itemModifier = if (isDragging) {
+                            Modifier
+                                .zIndex(1f)
+                                .graphicsLayer {
+                                    translationY = dragDropState.translationYFor(profile.id)
+                                    scaleX = 1.02f
+                                    scaleY = 1.02f
+                                }
+                        } else {
+                            Modifier.animateItem()
+                        }
                         ProfileCard(
                             profile = profile,
                             isSelected = isSelected,
-                            isRunning = isRunning,
+                            isDragging = isDragging,
                             checkResult = uiState.connectivityResults[profile.id] ?: ConnectivityCheckResult.Idle,
-                            onEvent = onEvent,
+                            onSelect = {
+                                if (!dragDropState.shouldSuppressClick()) {
+                                    onEvent(ProxyEvent.SelectProfile(profile.id))
+                                }
+                            },
+                            onEdit = { onEvent(ProxyEvent.OpenEditProfileEditor(profile)) },
+                            onDelete = { onEvent(ProxyEvent.RequestDeleteProfile(profile)) },
+                            modifier = itemModifier,
                         )
                     }
                 }
@@ -740,124 +791,229 @@ private fun HeroPowerButton(
 private fun ProfileCard(
     profile: ProxyProfile,
     isSelected: Boolean,
-    isRunning: Boolean,
+    isDragging: Boolean,
     checkResult: ConnectivityCheckResult,
-    onEvent: (ProxyEvent) -> Unit,
+    onSelect: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val isDark = isSystemInDarkTheme()
-    val connectedColor = if (isDark) StatusConnectedDark else StatusConnectedLight
     val border = when {
-        isRunning -> BorderStroke(5.dp, connectedColor)
-        isSelected -> BorderStroke(3.dp, MaterialTheme.colorScheme.primary)
+        isDragging -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        isSelected -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
         else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     }
 
     OutlinedCard(
-        onClick = { onEvent(ProxyEvent.SelectProfile(profile.id)) },
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        onClick = onSelect,
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
         border = border,
         colors = CardDefaults.outlinedCardColors(
             containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
             } else {
                 MaterialTheme.colorScheme.surface
             },
         ),
+        elevation = CardDefaults.outlinedCardElevation(
+            defaultElevation = if (isDragging) 8.dp else 0.dp,
+        ),
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = profile.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (isRunning) StatusBadge(text = "运行中", color = connectedColor)
-                        Image(
-                            painter = painterResource(R.drawable.ic_edit),
-                            contentDescription = "编辑 ${profile.name}",
-                            colorFilter = ColorFilter.tint(Color.Black),
-                            modifier = Modifier
-                                .padding(horizontal = 8.dp)
-                                .size(20.dp)
-                                .clickable(null, null) {
-                                    onEvent(ProxyEvent.OpenEditProfileEditor(profile))
-                                },
-                        )
+                    Text(
+                        text = profile.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactConnectivityBadge(result = checkResult)
+                }
 
-                        Image(
-                            painter = painterResource(R.drawable.ic_delete),
-                            contentDescription = "删除 ${profile.name}",
-                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.error),
-                            modifier = Modifier
-                                .padding(horizontal = 8.dp)
-                                .size(20.dp)
-                                .clickable(null, null) {
-                                    onEvent(ProxyEvent.RequestDeleteProfile(profile))
-                                },
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ProtocolChip(protocol = profile.protocol)
-                        Spacer(Modifier.width(4.dp))
-                        Text(text = profile.endpoint, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.weight(1F))
-                        TextButton(
-                            onClick = { onEvent(ProxyEvent.TestProfileConnectivity(profile)) },
-                            enabled = checkResult != ConnectivityCheckResult.Checking,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_speed),
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("测速")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ProtocolChip(protocol = profile.protocol)
+                    val subtitle = remember(profile.endpoint, profile.note) {
+                        if (profile.note.isNotBlank()) {
+                            "${profile.endpoint} · ${profile.note}"
+                        } else {
+                            profile.endpoint
                         }
                     }
-
-
-                    if (profile.note.isNotBlank()) {
-                        Text(
-                            text = profile.note,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
-            if (checkResult != ConnectivityCheckResult.Idle) {
-                ConnectivityResultBanner(result = checkResult)
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
+            Spacer(modifier = Modifier.width(4.dp))
+
+            ProfileMoreMenuButton(
+                profileName = profile.name,
+                onEdit = onEdit,
+                onDelete = onDelete,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProfileMoreMenuButton(
+    profileName: String,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Box {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .semantics { contentDescription = "更多操作 $profileName" }
+                .clickable(role = Role.Button) { menuExpanded = true },
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
+                repeat(3) {
+                    Box(
+                        modifier = Modifier
+                            .size(3.5.dp)
+                            .clip(CircleShape)
+                            .background(dotColor),
+                    )
+                }
+            }
+        }
+
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false },
+        ) {
+            DropdownMenuItem(
+                text = { Text("编辑") },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_edit),
+                        contentDescription = "编辑 $profileName",
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onEdit()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = "删除 $profileName",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onDelete()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactConnectivityBadge(result: ConnectivityCheckResult) {
+    val isDark = isSystemInDarkTheme()
+    when (result) {
+        ConnectivityCheckResult.Idle -> Unit
+        ConnectivityCheckResult.Checking -> {
+            CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp,
+            )
+        }
+
+        is ConnectivityCheckResult.Reachable -> {
+            val container = if (isDark) StatusConnectedContainerDark else StatusConnectedContainerLight
+            val content = if (isDark) StatusConnectedDark else StatusConnectedLight
+            val label = if (result.detail.contains("407")) {
+                "需鉴权 ${result.latencyMs}ms"
+            } else {
+                "${result.latencyMs}ms"
+            }
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = container,
+            ) {
+                Text(
+                    text = label,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = content,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        is ConnectivityCheckResult.Unreachable -> {
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+            ) {
+                Text(
+                    text = compactUnreachableLabel(result.reason),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                )
             }
         }
     }
+}
+
+internal fun compactUnreachableLabel(reason: String): String = when {
+    reason.contains("超时") -> "超时"
+    reason.contains("拒绝") -> "被拒绝"
+    reason.contains("解析") -> "无法解析"
+    reason.contains("断开") || reason.contains("中断") -> "连接中断"
+    reason.contains("无响应") -> "无响应"
+    reason.contains("非 HTTP") || reason.contains("不是 SOCKS5") -> "协议异常"
+    reason.contains("鉴权") -> "需鉴权"
+    reason.contains("无效") -> "地址无效"
+    else -> "不可达"
 }
 
 @Composable
@@ -903,30 +1059,14 @@ private fun ProtocolChip(protocol: ProxyProtocol) {
         MaterialTheme.colorScheme.onTertiaryContainer
     }
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(5.dp),
         color = bg,
     ) {
         Text(
             text = protocol.shortName,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
             style = MaterialTheme.typography.labelSmall,
             color = fg,
-            fontWeight = FontWeight.SemiBold,
-        )
-    }
-}
-
-@Composable
-private fun StatusBadge(text: String, color: Color) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = color.copy(alpha = 0.14f),
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = color,
             fontWeight = FontWeight.SemiBold,
         )
     }
@@ -971,6 +1111,22 @@ private fun ProxyHomeScreenPreview() {
             protocol = ProxyProtocol.SOCKS5,
             note = "家里调试机",
         ),
+        ProxyProfile(
+            id = "4",
+            name = "测试环境 Whistle",
+            host = "192.168.1.88",
+            port = 8899,
+            protocol = ProxyProtocol.HTTP,
+            note = "",
+        ),
+        ProxyProfile(
+            id = "5",
+            name = "QA 公共 Charles",
+            host = "10.0.2.15",
+            port = 8888,
+            protocol = ProxyProtocol.HTTP,
+            note = "联调专用",
+        ),
     )
     ProxyVpnTheme {
         ProxyHomeScreen(
@@ -993,6 +1149,9 @@ private fun ProxyHomeScreenPreview() {
                 connectivityResults = mapOf(
                     "1" to ConnectivityCheckResult.Reachable(8, "HTTP 代理可用"),
                     "2" to ConnectivityCheckResult.Reachable(14, "HTTP 代理可用"),
+                    "3" to ConnectivityCheckResult.Unreachable("连接超时（目标未启动服务）"),
+                    "4" to ConnectivityCheckResult.Unreachable("连接被拒绝（目标端口未启动服务）"),
+                    "5" to ConnectivityCheckResult.Checking,
                 ),
             ),
             onEvent = {},

@@ -24,7 +24,7 @@ class ProxyConfigRepository private constructor(private val store: KeyValueStore
     val currentState: ProxyConfigState
         get() = _state.value
 
-    fun upsertProfile(profile: ProxyProfile, selectAfterSave: Boolean = true): ProxyProfile {
+    fun upsertProfile(profile: ProxyProfile, selectAfterSave: Boolean = false): ProxyProfile {
         val normalized = profile.copy(
             name = profile.name.trim().ifEmpty { profile.endpoint },
             host = profile.host.trim(),
@@ -42,9 +42,11 @@ class ProxyConfigRepository private constructor(private val store: KeyValueStore
             } else {
                 listOf(normalized) + current.profiles
             }
+            val currentSelectionValid = current.selectedProfileId != null &&
+                updatedProfiles.any { it.id == current.selectedProfileId }
             val nextSelected = when {
                 selectAfterSave -> normalized.id
-                current.selectedProfileId != null -> current.selectedProfileId
+                currentSelectionValid -> current.selectedProfileId
                 else -> normalized.id
             }
             current.copy(
@@ -53,6 +55,32 @@ class ProxyConfigRepository private constructor(private val store: KeyValueStore
             )
         }
         return normalized
+    }
+
+    fun reorderProfiles(orderedIds: List<String>) {
+        updateAndPersist { current ->
+            if (current.profiles.size <= 1) return@updateAndPersist current
+            val byId = current.profiles.associateBy { it.id }
+            val seen = HashSet<String>(current.profiles.size)
+            val reordered = buildList(current.profiles.size) {
+                for (id in orderedIds) {
+                    val profile = byId[id]
+                    if (profile != null && seen.add(id)) {
+                        add(profile)
+                    }
+                }
+                for (profile in current.profiles) {
+                    if (seen.add(profile.id)) {
+                        add(profile)
+                    }
+                }
+            }
+            if (reordered == current.profiles) {
+                current
+            } else {
+                current.copy(profiles = reordered)
+            }
+        }
     }
 
     fun deleteProfile(profileId: String) {

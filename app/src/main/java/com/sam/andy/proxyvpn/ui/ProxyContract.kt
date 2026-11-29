@@ -17,6 +17,7 @@ data class ProxyUiState(
     val config: ProxyConfigState = ProxyConfigState(),
     val vpnStatus: VpnRuntimeStatus = VpnRuntimeStatus(),
     val connectivityResults: Map<String, ConnectivityCheckResult> = emptyMap(),
+    val isTestingAll: Boolean = false,
     val installedApps: List<InstalledAppInfo> = emptyList(),
     val isLoadingApps: Boolean = false,
     val isTunBackendAvailable: Boolean = TunForwardEngine.isBackendAvailable,
@@ -38,7 +39,8 @@ sealed class ProxyEvent {
 
     // Profile list & connectivity checks
     data class SelectProfile(val profileId: String) : ProxyEvent()
-    data class TestProfileConnectivity(val profile: ProxyProfile) : ProxyEvent()
+    data object TestAllProfiles : ProxyEvent()
+    data class ReorderProfiles(val orderedIds: List<String>) : ProxyEvent()
 
     // Profile editor bottom sheet
     data object OpenAddProfileEditor : ProxyEvent()

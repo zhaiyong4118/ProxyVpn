@@ -10,6 +10,7 @@ import com.sam.andy.proxyvpn.model.ProxyProfile
 import com.sam.andy.proxyvpn.model.ProxyProtocol
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,7 +71,10 @@ class ProxyConfigRepositoryTest {
 
         // Starter templates should exist on first init.
         assertTrue(repo.currentState.profiles.isNotEmpty())
+        val initialSelectedId = repo.currentState.selectedProfileId
+        assertNotNull(initialSelectedId)
 
+        // Adding a new profile by default does NOT overwrite the existing selection.
         val added = repo.upsertProfile(
             ProxyProfile(
                 id = "custom-1",
@@ -80,6 +84,11 @@ class ProxyConfigRepositoryTest {
                 protocol = ProxyProtocol.SOCKS5,
             )
         )
+        assertEquals(initialSelectedId, repo.currentState.selectedProfileId)
+        assertEquals(added.id, repo.currentState.profiles.first().id)
+
+        // Explicitly selecting the newly added profile updates selection.
+        repo.selectProfile(added.id)
         assertEquals("custom-1", repo.currentState.selectedProfileId)
         assertEquals(added.id, repo.currentState.selectedProfile?.id)
 
@@ -93,9 +102,108 @@ class ProxyConfigRepositoryTest {
         assertEquals(AppFilterMode.ALLOW_LIST, reloaded.currentState.appFilter.mode)
         assertEquals(setOf("com.example.target"), reloaded.currentState.appFilter.selectedPackages)
 
-        // Deleting active profile falls back to first remaining profile.
+        // Deleting selected profile falls back to first remaining profile.
         reloaded.deleteProfile("custom-1")
         assertTrue(reloaded.currentState.profiles.none { it.id == "custom-1" })
         assertNotNull(reloaded.currentState.selectedProfileId)
+    }
+
+    @Test
+    fun upsertProfile_addingFirstProfileWhenListEmpty_selectsNewProfile() {
+        val store = InMemoryStore()
+        val repo = ProxyConfigRepository.createForTest(store)
+
+        // Delete all starter profiles so the list becomes empty.
+        repo.currentState.profiles.map { it.id }.forEach { repo.deleteProfile(it) }
+        assertTrue(repo.currentState.profiles.isEmpty())
+        assertNull(repo.currentState.selectedProfileId)
+
+        val first = repo.upsertProfile(
+            ProxyProfile(
+                id = "first-only",
+                name = "First",
+                host = "127.0.0.1",
+                port = 9090,
+            ),
+            selectAfterSave = false,
+        )
+        assertEquals(first.id, repo.currentState.selectedProfileId)
+        assertEquals(first.id, repo.currentState.selectedProfile?.id)
+    }
+
+    @Test
+    fun upsertProfile_editingExistingProfile_preservesOrderAndSelection() {
+        val store = InMemoryStore()
+        val repo = ProxyConfigRepository.createForTest(store)
+
+        val third = repo.upsertProfile(
+            ProxyProfile(
+                id = "p-third",
+                name = "Third",
+                host = "192.168.1.3",
+                port = 8888,
+            )
+        )
+        val originalOrder = repo.currentState.profiles.map { it.id }
+        val originalSelected = repo.currentState.selectedProfileId
+
+        // Edit the newly added (non-selected) profile in place.
+        repo.upsertProfile(third.copy(name = "Third Renamed", port = 9999))
+
+        assertEquals(originalOrder, repo.currentState.profiles.map { it.id })
+        assertEquals(originalSelected, repo.currentState.selectedProfileId)
+        assertEquals("Third Renamed", repo.currentState.profiles.first { it.id == "p-third" }.name)
+        assertEquals(9999, repo.currentState.profiles.first { it.id == "p-third" }.port)
+    }
+
+    @Test
+    fun reorderProfiles_persistsOrderAndKeepsSelectionUnchanged() {
+        val store = InMemoryStore()
+        val repo = ProxyConfigRepository.createForTest(store)
+        repo.upsertProfile(
+            ProxyProfile(
+                id = "p-extra",
+                name = "Extra",
+                host = "192.168.1.99",
+                port = 9090,
+            )
+        )
+
+        val beforeIds = repo.currentState.profiles.map { it.id }
+        assertEquals(3, beforeIds.size)
+        val selectedBefore = repo.currentState.selectedProfileId
+
+        val reversedIds = beforeIds.reversed()
+        repo.reorderProfiles(reversedIds)
+
+        assertEquals(reversedIds, repo.currentState.profiles.map { it.id })
+        assertEquals(selectedBefore, repo.currentState.selectedProfileId)
+
+        // Verify persisted order survives repository recreation.
+        val reloaded = ProxyConfigRepository.createForTest(store)
+        assertEquals(reversedIds, reloaded.currentState.profiles.map { it.id })
+        assertEquals(selectedBefore, reloaded.currentState.selectedProfileId)
+    }
+
+    @Test
+    fun reorderProfiles_handlesDuplicateUnknownAndMissingIdsDefensively() {
+        val store = InMemoryStore()
+        val repo = ProxyConfigRepository.createForTest(store)
+        repo.upsertProfile(
+            ProxyProfile(
+                id = "p-3",
+                name = "P3",
+                host = "10.0.0.3",
+                port = 9090,
+            )
+        )
+        val ids = repo.currentState.profiles.map { it.id }
+        assertEquals(3, ids.size)
+
+        // Pass unknown id, duplicate id, and omit the middle id; no profile should be dropped.
+        repo.reorderProfiles(listOf("unknown-id", ids[2], ids[2]))
+
+        val afterIds = repo.currentState.profiles.map { it.id }
+        assertEquals(listOf(ids[2], ids[0], ids[1]), afterIds)
     }
 }
