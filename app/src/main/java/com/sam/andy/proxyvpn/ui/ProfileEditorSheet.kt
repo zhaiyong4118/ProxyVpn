@@ -60,6 +60,8 @@ import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerDark
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedContainerLight
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedDark
 import com.sam.andy.proxyvpn.ui.theme.StatusConnectedLight
+import com.sam.andy.proxyvpn.vpn.ForwardTargetMatcher
+import com.sam.andy.proxyvpn.vpn.TunRoutePlan
 
 private data class QuickToolPreset(
     val label: String,
@@ -116,10 +118,14 @@ private fun ProfileEditorSheetContent(
             (editingProfile?.bypassHosts ?: ProxyProfile.DEFAULT_BYPASS_HOSTS).joinToString(", ")
         )
     }
+    var forwardTargetsText by remember(editingProfile) {
+        mutableStateOf(editingProfile?.forwardTargets.orEmpty().joinToString(", "))
+    }
     var hostError by remember { mutableStateOf<String?>(null) }
     var portError by remember { mutableStateOf<String?>(null) }
+    var targetError by remember { mutableStateOf<String?>(null) }
 
-    fun validate(): Pair<String, Int>? {
+    fun validateEndpoint(): Pair<String, Int>? {
         val trimmedHost = host.trim()
         val parsedPort = portText.trim().toIntOrNull()
         hostError = if (trimmedHost.isEmpty()) "请输入代理主机 IP 或域名" else null
@@ -128,6 +134,22 @@ private fun ProfileEditorSheetContent(
             trimmedHost to parsedPort
         } else {
             null
+        }
+    }
+
+    fun validateForwardTargets(): List<String>? {
+        val targets = ForwardTargetMatcher.splitRawInput(forwardTargetsText)
+        if (protocol != ProxyProtocol.RAW_TCP) {
+            targetError = null
+            return targets
+        }
+        val invalid = ForwardTargetMatcher.findInvalidRules(targets)
+        return if (invalid.isNotEmpty()) {
+            targetError = "无效规则: ${invalid.joinToString(", ")}（示例: 192.168.4.1:2018 或 *:2018）"
+            null
+        } else {
+            targetError = null
+            targets
         }
     }
 
@@ -203,7 +225,7 @@ private fun ProfileEditorSheetContent(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
                     Text(
-                        text = "纯 TCP 透传：不发送 HTTP / SOCKS5 握手头，直接转发原始字节流。需配合「TUN 接管」模式使用，建议搭配「按 App 分流」仅选中目标调试应用。",
+                        text = "纯 TCP 透传：不发送 HTTP / SOCKS5 握手头，直接转发原始字节流（需配合「TUN 接管」模式）。填写下方拦截目标后，仅命中目标重定向到此端口，其他 HTTP/HTTPS 流量不受影响。",
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -258,15 +280,55 @@ private fun ProfileEditorSheetContent(
                 )
             }
 
-            OutlinedTextField(
-                value = bypassText,
-                onValueChange = { bypassText = it },
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("绕过域名 / IP（逗号分隔）") },
-                placeholder = { Text("localhost, 127.0.0.1") },
-                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                singleLine = true,
-            )
+            if (protocol == ProxyProtocol.RAW_TCP) {
+                val rawTargets = remember(forwardTargetsText) {
+                    ForwardTargetMatcher.splitRawInput(forwardTargetsText)
+                }
+                val invalidPreview = remember(rawTargets) {
+                    ForwardTargetMatcher.findInvalidRules(rawTargets)
+                }
+                val routePlanPreview = remember(rawTargets, invalidPreview) {
+                    if (invalidPreview.isEmpty()) {
+                        ForwardTargetMatcher.buildTunRoutePlan(ForwardTargetMatcher.parseRules(rawTargets))
+                    } else {
+                        null
+                    }
+                }
+                val helperText = when {
+                    targetError != null -> targetError!!
+                    rawTargets.isEmpty() -> "留空会转发全部 TCP；建议填目标如 192.168.4.1:2018、192.168.1.0/24:2018 或 *:2018"
+                    invalidPreview.isNotEmpty() -> "规则格式无效: ${invalidPreview.first()}（示例: 192.168.4.1:2018 或 *:2018）"
+                    routePlanPreview is TunRoutePlan.SpecificIpv4Only ->
+                        "精准路由模式：仅目标 IP 进入 VPN，App 其他 HTTP/HTTPS 流量零损耗直连"
+                    else ->
+                        "规则过滤模式：仅命中规则的连接转至此端口，其余连接原样直连"
+                }
+
+                OutlinedTextField(
+                    value = forwardTargetsText,
+                    onValueChange = {
+                        forwardTargetsText = it
+                        targetError = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("拦截转发目标（逗号分隔）") },
+                    placeholder = { Text("192.168.4.1:2018, *:2018") },
+                    isError = targetError != null || invalidPreview.isNotEmpty(),
+                    supportingText = { Text(helperText) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    singleLine = true,
+                )
+            } else {
+                OutlinedTextField(
+                    value = bypassText,
+                    onValueChange = { bypassText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("绕过域名 / IP（逗号分隔）") },
+                    placeholder = { Text("localhost, 127.0.0.1") },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    singleLine = true,
+                )
+            }
 
             // Inline connectivity feedback
             if (testResult != ConnectivityCheckResult.Idle) {
@@ -281,7 +343,7 @@ private fun ProfileEditorSheetContent(
             ) {
                 OutlinedButton(
                     onClick = {
-                        val valid = validate() ?: return@OutlinedButton
+                        val valid = validateEndpoint() ?: return@OutlinedButton
                         onEvent(ProxyEvent.TestDraftEndpoint(valid.first, valid.second, protocol))
                     },
                     modifier = Modifier.weight(1f),
@@ -305,7 +367,8 @@ private fun ProfileEditorSheetContent(
 
                 Button(
                     onClick = {
-                        val valid = validate() ?: return@Button
+                        val valid = validateEndpoint() ?: return@Button
+                        val validatedTargets = validateForwardTargets() ?: return@Button
                         val bypassList = bypassText
                             .split(",", "，", " ")
                             .map { it.trim() }
@@ -318,6 +381,7 @@ private fun ProfileEditorSheetContent(
                                 port = valid.second,
                                 protocol = protocol,
                                 bypassHosts = bypassList,
+                                forwardTargets = validatedTargets,
                             )
                         } else {
                             ProxyProfile(
@@ -326,6 +390,7 @@ private fun ProfileEditorSheetContent(
                                 port = valid.second,
                                 protocol = protocol,
                                 bypassHosts = bypassList,
+                                forwardTargets = validatedTargets,
                             )
                         }
                         onEvent(ProxyEvent.SaveProfile(profile))

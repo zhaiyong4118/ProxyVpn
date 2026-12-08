@@ -177,6 +177,7 @@ interface TunPacketBackend {
         socksHost: String,
         socksPort: Int,
         mtu: Int,
+        enableMapDns: Boolean = true,
     )
 
     fun stop()
@@ -216,6 +217,7 @@ class TunForwardEngine(
         var bridgePort: Int? = null
         val socksHost: String
         val socksPort: Int
+        var routePlan: TunRoutePlan = TunRoutePlan.FullWithMapDns
 
         when (profile.protocol) {
             ProxyProtocol.HTTP -> {
@@ -237,10 +239,18 @@ class TunForwardEngine(
             }
 
             ProxyProtocol.RAW_TCP -> {
+                val invalidTargets = ForwardTargetMatcher.findInvalidRules(profile.forwardTargets)
+                if (invalidTargets.isNotEmpty()) {
+                    return EngineStartResult.Failed("转发目标规则无效: ${invalidTargets.joinToString(", ")}")
+                }
+                val parsedTargets = ForwardTargetMatcher.parseRules(profile.forwardTargets)
+                routePlan = ForwardTargetMatcher.buildTunRoutePlan(parsedTargets)
+
                 val bridge = LocalSocks5ToRawTcpBridge(
                     upstreamHost = profile.host,
                     upstreamPort = profile.port,
                     bypassHosts = profile.bypassHosts,
+                    forwardTargetRules = parsedTargets,
                     protectSocket = { socket -> service.protect(socket) },
                 )
                 try {
@@ -268,9 +278,27 @@ class TunForwardEngine(
                 .setSession("ProxyVpn TUN · ${profile.name}")
                 .setMtu(mtu)
                 .addAddress(HevSocks5TunBackend.TUN_IPV4_ADDRESS, 24)
-                .addRoute("0.0.0.0", 0)
-                // Virtual DNS server handled locally inside hev-socks5-tunnel's mapdns module.
-                .addDnsServer(HevSocks5TunBackend.MAPDNS_ADDRESS)
+
+            val enableMapDns = when (val plan = routePlan) {
+                TunRoutePlan.FullWithMapDns -> {
+                    builder
+                        .addRoute("0.0.0.0", 0)
+                        // Virtual DNS server handled locally inside hev-socks5-tunnel's mapdns module.
+                        .addDnsServer(HevSocks5TunBackend.MAPDNS_ADDRESS)
+                    true
+                }
+
+                is TunRoutePlan.SpecificIpv4Only -> {
+                    plan.routes.forEach { route ->
+                        builder.addRoute(route.address, route.prefixLength)
+                    }
+                    // Allow non-matching IPv4 and all IPv6 traffic to fall through to underlying network.
+                    builder
+                        .allowFamily(OsConstants.AF_INET)
+                        .allowFamily(OsConstants.AF_INET6)
+                    false
+                }
+            }
 
             // Self package is always excluded inside applyPerAppFilter so native sockets & local bridge never loop.
             SystemHttpProxyEngine.applyPerAppFilter(builder, service.packageName, appFilter)
@@ -290,6 +318,7 @@ class TunForwardEngine(
                 socksHost = socksHost,
                 socksPort = socksPort,
                 mtu = mtu,
+                enableMapDns = enableMapDns,
             )
             EngineStartResult.Started(localBridgePort = bridgePort)
         } catch (e: Throwable) {

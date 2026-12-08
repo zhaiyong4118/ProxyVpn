@@ -156,4 +156,111 @@ class LocalSocks5ToRawTcpBridgeTest {
 
         assertFalse("Bypassed host should not hit upstream server", upstreamTouched.get())
     }
+
+    @Test
+    fun bridge_whitelistModeRedirectsMatchingTargetAndPassesThroughOtherTrafficDirectly() {
+        val simulatorReceived = AtomicReference<ByteArray>(ByteArray(0))
+        val httpTargetReceived = AtomicReference<String>("")
+
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { mockSimulator ->
+            ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { mockHttpTarget ->
+                val simWorker = thread {
+                    mockSimulator.accept().use { s ->
+                        val buf = ByteArray(4)
+                        DataInputStream(s.getInputStream()).readFully(buf)
+                        simulatorReceived.set(buf)
+                        s.getOutputStream().write("IOT!".toByteArray(StandardCharsets.UTF_8))
+                        s.getOutputStream().flush()
+                    }
+                }
+                val httpWorker = thread {
+                    mockHttpTarget.accept().use { s ->
+                        val buf = ByteArray(4)
+                        DataInputStream(s.getInputStream()).readFully(buf)
+                        httpTargetReceived.set(String(buf, StandardCharsets.UTF_8))
+                        s.getOutputStream().write("HTTP".toByteArray(StandardCharsets.UTF_8))
+                        s.getOutputStream().flush()
+                    }
+                }
+
+                // Only port 2018 is whitelisted to go to mockSimulator; mockHttpTarget.localPort must go direct.
+                val rules = com.sam.andy.proxyvpn.vpn.ForwardTargetMatcher.parseRules(listOf("*:2018"))
+                val bridge = LocalSocks5ToRawTcpBridge(
+                    upstreamHost = "127.0.0.1",
+                    upstreamPort = mockSimulator.localPort,
+                    forwardTargetRules = rules,
+                )
+                val bridgePort = bridge.start()
+                try {
+                    // 1. Matching target (192.168.4.1:2018) -> goes to mockSimulator
+                    Socket("127.0.0.1", bridgePort).use { client ->
+                        client.soTimeout = 3_000
+                        val out = client.getOutputStream()
+                        val input = DataInputStream(client.getInputStream())
+                        out.write(byteArrayOf(0x05, 0x01, 0x00))
+                        out.flush()
+                        assertEquals(0x05, input.readUnsignedByte())
+                        assertEquals(0x00, input.readUnsignedByte())
+
+                        out.write(
+                            byteArrayOf(
+                                0x05, 0x01, 0x00, 0x01,
+                                192.toByte(), 168.toByte(), 4, 1,
+                                ((2018 ushr 8) and 0xFF).toByte(),
+                                (2018 and 0xFF).toByte(),
+                            )
+                        )
+                        out.flush()
+                        val reply = ByteArray(10)
+                        input.readFully(reply)
+                        assertEquals(0x00, reply[1].toInt() and 0xFF)
+
+                        out.write(byteArrayOf(0x01, 0x02, 0x03, 0x04))
+                        out.flush()
+                        val resp = ByteArray(4)
+                        input.readFully(resp)
+                        assertEquals("IOT!", String(resp, StandardCharsets.UTF_8))
+                    }
+
+                    // 2. Non-matching target (127.0.0.1:mockHttpTarget.localPort) -> goes direct to mockHttpTarget
+                    Socket("127.0.0.1", bridgePort).use { client ->
+                        client.soTimeout = 3_000
+                        val out = client.getOutputStream()
+                        val input = DataInputStream(client.getInputStream())
+                        out.write(byteArrayOf(0x05, 0x01, 0x00))
+                        out.flush()
+                        assertEquals(0x05, input.readUnsignedByte())
+                        assertEquals(0x00, input.readUnsignedByte())
+
+                        val httpPort = mockHttpTarget.localPort
+                        out.write(
+                            byteArrayOf(
+                                0x05, 0x01, 0x00, 0x01,
+                                127, 0, 0, 1,
+                                ((httpPort ushr 8) and 0xFF).toByte(),
+                                (httpPort and 0xFF).toByte(),
+                            )
+                        )
+                        out.flush()
+                        val reply = ByteArray(10)
+                        input.readFully(reply)
+                        assertEquals(0x00, reply[1].toInt() and 0xFF)
+
+                        out.write("GET ".toByteArray(StandardCharsets.UTF_8))
+                        out.flush()
+                        val resp = ByteArray(4)
+                        input.readFully(resp)
+                        assertEquals("HTTP", String(resp, StandardCharsets.UTF_8))
+                    }
+                } finally {
+                    bridge.stop()
+                    simWorker.join(2_000)
+                    httpWorker.join(2_000)
+                }
+            }
+        }
+
+        assertArrayEquals(byteArrayOf(0x01, 0x02, 0x03, 0x04), simulatorReceived.get())
+        assertEquals("GET ", httpTargetReceived.get())
+    }
 }

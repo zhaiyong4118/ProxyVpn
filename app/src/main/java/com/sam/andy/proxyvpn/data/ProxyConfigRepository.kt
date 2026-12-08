@@ -32,6 +32,10 @@ class ProxyConfigRepository private constructor(private val store: KeyValueStore
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
                 .distinct(),
+            forwardTargets = profile.forwardTargets
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct(),
             updatedAt = System.currentTimeMillis(),
         )
         updateAndPersist { current ->
@@ -249,6 +253,9 @@ object ProxyConfigCodec {
             sb.append("\"bypassHosts\":")
             appendStringArray(sb, profile.bypassHosts)
             sb.append(',')
+            sb.append("\"forwardTargets\":")
+            appendStringArray(sb, profile.forwardTargets)
+            sb.append(',')
             sb.append("\"updatedAt\":").append(profile.updatedAt)
             sb.append('}')
         }
@@ -278,6 +285,9 @@ object ProxyConfigCodec {
                 val bypassHosts = (map["bypassHosts"] as? List<*>)
                     ?.mapNotNull { it as? String }
                     ?: ProxyProfile.DEFAULT_BYPASS_HOSTS
+                val forwardTargets = (map["forwardTargets"] as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    ?: emptyList()
                 val updatedAt = (map["updatedAt"] as? Number)?.toLong() ?: 0L
                 ProxyProfile(
                     id = id,
@@ -286,6 +296,7 @@ object ProxyConfigCodec {
                     port = port,
                     protocol = protocol,
                     bypassHosts = bypassHosts,
+                    forwardTargets = forwardTargets,
                     updatedAt = updatedAt,
                 )
             } ?: emptyList()

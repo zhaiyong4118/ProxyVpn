@@ -53,6 +53,7 @@ class ProxyConfigRepositoryTest {
                     port = 9000,
                     protocol = ProxyProtocol.RAW_TCP,
                     bypassHosts = listOf("localhost", "127.0.0.1"),
+                    forwardTargets = listOf("192.168.4.1:2018", "*:2018"),
                     updatedAt = 999999999L,
                 ),
             ),

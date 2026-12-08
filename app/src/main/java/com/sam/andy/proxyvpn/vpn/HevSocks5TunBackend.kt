@@ -20,6 +20,7 @@ class HevSocks5TunBackend : TunPacketBackend {
         socksHost: String,
         socksPort: Int,
         mtu: Int,
+        enableMapDns: Boolean,
     ) {
         // Ensure any stale native tunnel instance is cleanly stopped before restarting.
         stopInternal()
@@ -29,6 +30,7 @@ class HevSocks5TunBackend : TunPacketBackend {
             mtu = mtu,
             socksHost = socksHost,
             socksPort = socksPort,
+            enableMapDns = enableMapDns,
         )
         configFile.writeText(yaml)
 
@@ -72,6 +74,7 @@ class HevSocks5TunBackend : TunPacketBackend {
             mtu: Int,
             socksHost: String,
             socksPort: Int,
+            enableMapDns: Boolean = true,
         ): String {
             return buildString {
                 appendLine("misc:")
@@ -83,12 +86,14 @@ class HevSocks5TunBackend : TunPacketBackend {
                 appendLine("  port: $socksPort")
                 appendLine("  address: '$socksHost'")
                 appendLine("  udp: 'udp'")
-                appendLine("mapdns:")
-                appendLine("  address: $MAPDNS_ADDRESS")
-                appendLine("  port: $MAPDNS_PORT")
-                appendLine("  network: $MAPDNS_NETWORK")
-                appendLine("  netmask: $MAPDNS_NETMASK")
-                appendLine("  cache-size: $MAPDNS_CACHE_SIZE")
+                if (enableMapDns) {
+                    appendLine("mapdns:")
+                    appendLine("  address: $MAPDNS_ADDRESS")
+                    appendLine("  port: $MAPDNS_PORT")
+                    appendLine("  network: $MAPDNS_NETWORK")
+                    appendLine("  netmask: $MAPDNS_NETMASK")
+                    appendLine("  cache-size: $MAPDNS_CACHE_SIZE")
+                }
             }
         }
     }

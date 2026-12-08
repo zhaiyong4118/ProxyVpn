@@ -907,8 +907,16 @@ private fun ProfileCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     ProtocolChip(protocol = profile.protocol)
+                    val endpointSummary = if (
+                        profile.protocol == ProxyProtocol.RAW_TCP &&
+                        profile.forwardTargets.isNotEmpty()
+                    ) {
+                        "${profile.forwardTargets.joinToString(", ")} → ${profile.endpoint}"
+                    } else {
+                        profile.endpoint
+                    }
                     Text(
-                        text = profile.endpoint,
+                        text = endpointSummary,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

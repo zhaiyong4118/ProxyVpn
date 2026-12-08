@@ -15,12 +15,20 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Lightweight loopback RFC 1928 SOCKS5 server that strips the SOCKS5 handshake from
  * `hev-socks5-tunnel` and forwards raw TCP bytes directly to an upstream custom TCP endpoint
- * without sending any HTTP CONNECT or SOCKS5 headers (or connects directly for bypassed hosts).
+ * without sending any HTTP CONNECT or SOCKS5 headers.
+ *
+ * Routing modes:
+ * - When [forwardTargetRules] is non-empty (whitelist mode, recommended for IoT device mocking),
+ *   ONLY connections matching a rule are redirected to `upstreamHost:upstreamPort`; every other
+ *   connection is forwarded directly to its original destination (`request.host:request.port`).
+ * - When [forwardTargetRules] is empty (catch-all mode), all connections except [bypassHosts]
+ *   are redirected to `upstreamHost:upstreamPort`.
  */
 class LocalSocks5ToRawTcpBridge(
     private val upstreamHost: String,
     private val upstreamPort: Int,
     private val bypassHosts: List<String> = emptyList(),
+    private val forwardTargetRules: List<ForwardTargetRule> = emptyList(),
     private val protectSocket: (Socket) -> Unit = {},
 ) : LocalProxyBridge {
     private val running = AtomicBoolean(false)
@@ -109,11 +117,11 @@ class LocalSocks5ToRawTcpBridge(
             return
         }
 
-        // 3. Connect directly to bypassed destination, otherwise open raw TCP connection to upstream
-        val upstream = if (LocalSocks5ToHttpBridge.matchesBypassHost(request.host, bypassHosts)) {
-            openRawTcpConnection(request.host, request.port)
-        } else {
+        // 3. Redirect to upstream only when target matches whitelist rules (or not bypassed in catch-all mode)
+        val upstream = if (shouldRedirectToUpstream(request.host, request.port, forwardTargetRules, bypassHosts)) {
             openRawTcpConnection(upstreamHost, upstreamPort)
+        } else {
+            openRawTcpConnection(request.host, request.port)
         }
 
         if (upstream == null) {
@@ -198,5 +206,18 @@ class LocalSocks5ToRawTcpBridge(
 
         private const val HANDSHAKE_TIMEOUT_MS = 10_000
         private const val UPSTREAM_CONNECT_TIMEOUT_MS = 8_000
+
+        internal fun shouldRedirectToUpstream(
+            targetHost: String,
+            targetPort: Int,
+            forwardTargetRules: List<ForwardTargetRule>,
+            bypassHosts: List<String>,
+        ): Boolean {
+            return if (forwardTargetRules.isNotEmpty()) {
+                ForwardTargetMatcher.matches(targetHost, targetPort, forwardTargetRules)
+            } else {
+                !LocalSocks5ToHttpBridge.matchesBypassHost(targetHost, bypassHosts)
+            }
+        }
     }
 }
