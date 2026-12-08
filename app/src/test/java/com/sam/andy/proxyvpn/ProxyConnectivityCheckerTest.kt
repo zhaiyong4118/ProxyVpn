@@ -83,4 +83,47 @@ class ProxyConnectivityCheckerTest {
             assertTrue("Expected Unreachable but got $fail", fail is ConnectivityCheckResult.Unreachable)
         }
     }
+
+    @Test
+    fun rawTcpProbe_returnsReachableWhenServerKeepsConnectionOpenWaitingForClient() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val worker = thread {
+                server.accept().use { client ->
+                    // Custom TCP server waiting for client to send first (does not close immediately).
+                    runCatching { client.getInputStream().read() }
+                }
+            }
+            val result = ProxyConnectivityChecker.checkEndpoint("127.0.0.1", server.localPort, ProxyProtocol.RAW_TCP)
+            worker.join(2_000)
+            assertTrue("Expected Reachable but got $result", result is ConnectivityCheckResult.Reachable)
+        }
+    }
+
+    @Test
+    fun rawTcpProbe_returnsReachableWhenServerSendsCustomBannerImmediately() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val worker = thread {
+                server.accept().use { client ->
+                    client.getOutputStream().write(byteArrayOf(0xAA.toByte(), 0x55))
+                    client.getOutputStream().flush()
+                    runCatching { client.getInputStream().read() }
+                }
+            }
+            val result = ProxyConnectivityChecker.checkEndpoint("127.0.0.1", server.localPort, ProxyProtocol.RAW_TCP)
+            worker.join(2_000)
+            assertTrue("Expected Reachable but got $result", result is ConnectivityCheckResult.Reachable)
+        }
+    }
+
+    @Test
+    fun rawTcpProbe_returnsUnreachableWhenPeerClosesImmediatelyLikeDeadForward() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val worker = thread {
+                server.accept().use { /* Immediately close without data */ }
+            }
+            val result = ProxyConnectivityChecker.checkEndpoint("127.0.0.1", server.localPort, ProxyProtocol.RAW_TCP)
+            worker.join(2_000)
+            assertTrue("Expected Unreachable but got $result", result is ConnectivityCheckResult.Unreachable)
+        }
+    }
 }

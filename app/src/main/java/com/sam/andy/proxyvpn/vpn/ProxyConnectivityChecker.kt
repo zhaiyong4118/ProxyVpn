@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets
 object ProxyConnectivityChecker {
 
     private const val TIMEOUT_MS = 3_000
+    private const val RAW_TCP_PEEK_TIMEOUT_MS = 180
     private const val MAX_STATUS_LINE_BYTES = 256
 
     suspend fun check(profile: ProxyProfile): ConnectivityCheckResult = withContext(Dispatchers.IO) {
@@ -36,6 +37,7 @@ object ProxyConnectivityChecker {
         val socket = Socket()
         try {
             socket.connect(InetSocketAddress(trimmedHost, port), TIMEOUT_MS)
+            val connectLatencyMs = elapsedMillis(startNs)
             socket.soTimeout = TIMEOUT_MS
 
             // Perform an actual application-layer protocol probe rather than trusting TCP connect()
@@ -44,6 +46,7 @@ object ProxyConnectivityChecker {
             when (protocol) {
                 ProxyProtocol.HTTP -> probeHttpProxy(socket, trimmedHost, port, startNs)
                 ProxyProtocol.SOCKS5 -> probeSocks5Proxy(socket, startNs)
+                ProxyProtocol.RAW_TCP -> probeRawTcp(socket, connectLatencyMs)
             }
         } catch (_: UnknownHostException) {
             ConnectivityCheckResult.Unreachable("无法解析主机名")
@@ -118,6 +121,32 @@ object ProxyConnectivityChecker {
             latencyMs = elapsedMillis(startNs),
             detail = "SOCKS5 握手成功",
         )
+    }
+
+    private fun probeRawTcp(
+        socket: Socket,
+        connectLatencyMs: Long,
+    ): ConnectivityCheckResult {
+        // Wait briefly to catch immediate FIN/RST from emulator SLIRP NAT or dead `adb reverse`
+        // forwards without sending any bytes that could confuse a custom TCP server.
+        socket.soTimeout = RAW_TCP_PEEK_TIMEOUT_MS
+        return try {
+            val firstByte = socket.getInputStream().read()
+            if (firstByte == -1) {
+                ConnectivityCheckResult.Unreachable("连接已断开（目标端口未启动服务）")
+            } else {
+                ConnectivityCheckResult.Reachable(
+                    latencyMs = connectLatencyMs,
+                    detail = "TCP 端口可达",
+                )
+            }
+        } catch (_: SocketTimeoutException) {
+            // Peer kept the connection open waiting for client data -> valid custom TCP listener.
+            ConnectivityCheckResult.Reachable(
+                latencyMs = connectLatencyMs,
+                detail = "TCP 端口可达",
+            )
+        }
     }
 
     private fun elapsedMillis(startNs: Long): Long =

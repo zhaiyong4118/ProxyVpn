@@ -21,6 +21,12 @@ sealed interface EngineStartResult {
  * 1. [SystemHttpProxyEngine] -> Android 10+ VpnService.Builder.setHttpProxy() (lightweight, immediate).
  * 2. [TunForwardEngine] -> Full L3 TUN capture slot ready for native tun2socks (e.g. hev-socks5-tunnel).
  */
+interface LocalProxyBridge {
+    val localPort: Int
+    fun start(): Int
+    fun stop()
+}
+
 interface ProxyEngine {
     val mode: ProxyEngineMode
     fun start(
@@ -54,24 +60,32 @@ class SystemHttpProxyEngine : ProxyEngine {
         val targetHost: String
         val targetPort: Int
 
-        if (profile.protocol == ProxyProtocol.SOCKS5) {
-            val bridge = LocalHttpToSocks5Bridge(
-                upstreamHost = profile.host,
-                upstreamPort = profile.port,
-                protectSocket = { socket -> service.protect(socket) },
-            )
-            try {
-                bridgePort = bridge.start()
-                socksBridge = bridge
-                targetHost = "127.0.0.1"
-                targetPort = bridgePort
-            } catch (e: Exception) {
-                bridge.stop()
-                return EngineStartResult.Failed("本地 SOCKS5 桥接启动失败: ${e.message ?: "未知错误"}")
+        when (profile.protocol) {
+            ProxyProtocol.RAW_TCP -> {
+                return EngineStartResult.Failed("TCP 透传仅支持「TUN 接管」模式，请在首页切换至 TUN 接管")
             }
-        } else {
-            targetHost = profile.host
-            targetPort = profile.port
+
+            ProxyProtocol.SOCKS5 -> {
+                val bridge = LocalHttpToSocks5Bridge(
+                    upstreamHost = profile.host,
+                    upstreamPort = profile.port,
+                    protectSocket = { socket -> service.protect(socket) },
+                )
+                try {
+                    bridgePort = bridge.start()
+                    socksBridge = bridge
+                    targetHost = "127.0.0.1"
+                    targetPort = bridgePort
+                } catch (e: Exception) {
+                    bridge.stop()
+                    return EngineStartResult.Failed("本地 SOCKS5 桥接启动失败: ${e.message ?: "未知错误"}")
+                }
+            }
+
+            ProxyProtocol.HTTP -> {
+                targetHost = profile.host
+                targetPort = profile.port
+            }
         }
 
         return try {
@@ -176,6 +190,8 @@ interface TunPacketBackend {
  * - SOCKS5 profiles connect directly from `hev-socks5-tunnel` to the upstream SOCKS5 server.
  * - HTTP/HTTPS profiles automatically spin up [LocalSocks5ToHttpBridge] so `hev-socks5-tunnel`
  *   forwards every connection through `HTTP CONNECT` to Proxyman / Charles / Whistle.
+ * - RAW_TCP profiles automatically spin up [LocalSocks5ToRawTcpBridge] so `hev-socks5-tunnel`
+ *   forwards raw TCP bytes directly to a custom desktop TCP server without any proxy handshake.
  */
 class TunForwardEngine(
     private val backendProvider: () -> TunPacketBackend? = { registeredBackend },
@@ -185,7 +201,7 @@ class TunForwardEngine(
 
     private var vpnInterface: ParcelFileDescriptor? = null
     private var activeBackend: TunPacketBackend? = null
-    private var httpBridge: LocalSocks5ToHttpBridge? = null
+    private var localBridge: LocalProxyBridge? = null
 
     override fun start(
         service: VpnService,
@@ -201,27 +217,49 @@ class TunForwardEngine(
         val socksHost: String
         val socksPort: Int
 
-        if (profile.protocol == ProxyProtocol.HTTP) {
-            val bridge = LocalSocks5ToHttpBridge(
-                upstreamHost = profile.host,
-                upstreamPort = profile.port,
-                bypassHosts = profile.bypassHosts,
-                protectSocket = { socket -> service.protect(socket) },
-            )
-            try {
-                bridgePort = bridge.start()
-                httpBridge = bridge
-                socksHost = "127.0.0.1"
-                socksPort = bridgePort
-            } catch (e: Exception) {
-                bridge.stop()
-                return EngineStartResult.Failed("本地 HTTP 转发桥接启动失败: ${e.message ?: "未知错误"}")
+        when (profile.protocol) {
+            ProxyProtocol.HTTP -> {
+                val bridge = LocalSocks5ToHttpBridge(
+                    upstreamHost = profile.host,
+                    upstreamPort = profile.port,
+                    bypassHosts = profile.bypassHosts,
+                    protectSocket = { socket -> service.protect(socket) },
+                )
+                try {
+                    bridgePort = bridge.start()
+                    localBridge = bridge
+                    socksHost = "127.0.0.1"
+                    socksPort = bridgePort
+                } catch (e: Exception) {
+                    bridge.stop()
+                    return EngineStartResult.Failed("本地 HTTP 转发桥接启动失败: ${e.message ?: "未知错误"}")
+                }
             }
-        } else {
-            val resolved = resolveProxyHostToIp(profile.host)
-                ?: return EngineStartResult.Failed("无法解析代理主机地址: ${profile.host}")
-            socksHost = resolved
-            socksPort = profile.port
+
+            ProxyProtocol.RAW_TCP -> {
+                val bridge = LocalSocks5ToRawTcpBridge(
+                    upstreamHost = profile.host,
+                    upstreamPort = profile.port,
+                    bypassHosts = profile.bypassHosts,
+                    protectSocket = { socket -> service.protect(socket) },
+                )
+                try {
+                    bridgePort = bridge.start()
+                    localBridge = bridge
+                    socksHost = "127.0.0.1"
+                    socksPort = bridgePort
+                } catch (e: Exception) {
+                    bridge.stop()
+                    return EngineStartResult.Failed("本地 TCP 透传桥接启动失败: ${e.message ?: "未知错误"}")
+                }
+            }
+
+            ProxyProtocol.SOCKS5 -> {
+                val resolved = resolveProxyHostToIp(profile.host)
+                    ?: return EngineStartResult.Failed("无法解析代理主机地址: ${profile.host}")
+                socksHost = resolved
+                socksPort = profile.port
+            }
         }
 
         return try {
@@ -266,8 +304,8 @@ class TunForwardEngine(
         activeBackend = null
         runCatching { vpnInterface?.close() }
         vpnInterface = null
-        runCatching { httpBridge?.stop() }
-        httpBridge = null
+        runCatching { localBridge?.stop() }
+        localBridge = null
     }
 
     companion object {

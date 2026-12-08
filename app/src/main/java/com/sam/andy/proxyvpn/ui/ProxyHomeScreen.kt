@@ -1096,15 +1096,15 @@ private fun EmptyProfilesCard(onEvent: (ProxyEvent) -> Unit) {
 
 @Composable
 private fun ProtocolChip(protocol: ProxyProtocol) {
-    val bg = if (protocol == ProxyProtocol.HTTP) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.tertiaryContainer
+    val bg = when (protocol) {
+        ProxyProtocol.HTTP -> MaterialTheme.colorScheme.secondaryContainer
+        ProxyProtocol.SOCKS5 -> MaterialTheme.colorScheme.tertiaryContainer
+        ProxyProtocol.RAW_TCP -> MaterialTheme.colorScheme.primaryContainer
     }
-    val fg = if (protocol == ProxyProtocol.HTTP) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onTertiaryContainer
+    val fg = when (protocol) {
+        ProxyProtocol.HTTP -> MaterialTheme.colorScheme.onSecondaryContainer
+        ProxyProtocol.SOCKS5 -> MaterialTheme.colorScheme.onTertiaryContainer
+        ProxyProtocol.RAW_TCP -> MaterialTheme.colorScheme.onPrimaryContainer
     }
     Surface(
         shape = RoundedCornerShape(5.dp),

@@ -73,6 +73,7 @@ private val QUICK_PRESETS = listOf(
     QuickToolPreset("Charles :8888", "Charles", 8888, ProxyProtocol.HTTP),
     QuickToolPreset("Whistle :8899", "Whistle", 8899, ProxyProtocol.HTTP),
     QuickToolPreset("SOCKS5 :1080", "SOCKS5 代理", 1080, ProxyProtocol.SOCKS5),
+    QuickToolPreset("TCP 透传 :9000", "TCP 透传", 9000, ProxyProtocol.RAW_TCP),
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -178,7 +179,9 @@ private fun ProfileEditorSheetContent(
 
             // Protocol selector
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ProxyProtocol.entries.forEach { item ->
@@ -189,6 +192,21 @@ private fun ProfileEditorSheetContent(
                             onEvent(ProxyEvent.ResetDraftTestResult)
                         },
                         label = { Text(item.displayName) },
+                    )
+                }
+            }
+
+            if (protocol == ProxyProtocol.RAW_TCP) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Text(
+                        text = "纯 TCP 透传：不发送 HTTP / SOCKS5 握手头，直接转发原始字节流。需配合「TUN 接管」模式使用，建议搭配「按 App 分流」仅选中目标调试应用。",
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

@@ -25,7 +25,7 @@ class LocalSocks5ToHttpBridge(
     private val upstreamPort: Int,
     private val bypassHosts: List<String> = emptyList(),
     private val protectSocket: (Socket) -> Unit = {},
-) {
+) : LocalProxyBridge {
     private val running = AtomicBoolean(false)
     private val executor = Executors.newCachedThreadPool { runnable ->
         Thread(runnable, "ProxyVpn-HttpTunBridge").apply { isDaemon = true }
@@ -35,10 +35,10 @@ class LocalSocks5ToHttpBridge(
     @Volatile
     private var serverSocket: ServerSocket? = null
 
-    val localPort: Int
+    override val localPort: Int
         get() = serverSocket?.localPort ?: -1
 
-    fun start(): Int {
+    override fun start(): Int {
         if (!running.compareAndSet(false, true)) {
             return localPort
         }
@@ -48,7 +48,7 @@ class LocalSocks5ToHttpBridge(
         return server.localPort
     }
 
-    fun stop() {
+    override fun stop() {
         if (!running.compareAndSet(true, false)) return
         runCatching { serverSocket?.close() }
         serverSocket = null

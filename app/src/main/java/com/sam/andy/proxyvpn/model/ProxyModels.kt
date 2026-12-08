@@ -4,7 +4,8 @@ import java.util.UUID
 
 enum class ProxyProtocol(val displayName: String, val shortName: String) {
     HTTP("HTTP / HTTPS", "HTTP"),
-    SOCKS5("SOCKS5", "SOCKS5");
+    SOCKS5("SOCKS5", "SOCKS5"),
+    RAW_TCP("TCP 透传", "TCP");
 
     companion object {
         fun fromName(name: String?): ProxyProtocol =
